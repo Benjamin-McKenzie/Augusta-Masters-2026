@@ -74,6 +74,45 @@ def update_leaderboard():
     stats = get_masters_scores()
     if not stats: return
 
+    # 1. Logic to convert 'thru' string to a numeric hole 
+    hole_map = {}
+    for p_name, p_data in stats.items():
+        t = p_data["thru"]
+        if t == "F":
+            h = 18
+        elif t.isdigit():
+            h = int(t)
+        else:
+            h = 0 # Tee times/Pre-round
+        hole_map[p_name] = h
+
+    # 2. Update TrendData using the hole-by-hole trigger
+    try:
+        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
+    
+        for manager, roster in draft.items():
+            # Get the holes completed for everyone on the roster
+            roster_holes = [hole_map.get(p, 0) for p in roster]
+            # The team has officially 'completed' the minimum hole shared by all members
+            team_hole = min(roster_holes)
+        
+            if team_hole > 0:
+                # Calculate the team's total score at this moment
+                team_score = sum([stats.get(p, {"score": 0})["score"] for p in roster])
+            
+                # Check if this specific Hole/Manager data point already exists 
+                # to prevent duplicate rows every 5 minutes
+                existing_data = trend_sheet.get_all_values()
+                is_duplicate = any(row[0] == str(team_hole) and row[1] == manager for row in existing_data)
+            
+                if not is_duplicate:
+                    # Store as: [Hole, Manager, Score]
+                    trend_sheet.append_row([team_hole, manager, team_score])
+                    print(f"Recorded Hole {team_hole} for {manager}")
+
+    except Exception as e:
+        print(f"Trend Error: {e}")
+
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
 
@@ -110,23 +149,6 @@ def update_leaderboard():
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
     print(f"Leaderboard updated at {est_now}")
-
-    # Trend tracking with each update
-    try:
-        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
-        
-        # Build the row starting with the timestamp
-        # use the draft keys to ensure the scores are in same column
-        trend_row = [est_now]
-        for manager in draft.keys():
-            # Find the score for this manager from our final_list
-            mgr_score = next(item[1] for item in final_list if item[0] == manager)
-            trend_row.append(mgr_score)
-            
-        trend_sheet.append_row(trend_row)
-        print("📈 Trend data point recorded.")
-    except Exception as e:
-        print(f"Trend Error: {e}")
 
     # End of Day snapshot tracker/saver
     # 1. Determine the current day in EST
