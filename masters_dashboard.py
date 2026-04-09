@@ -8,14 +8,15 @@ import altair as alt
 from streamlit_autorefresh import st_autorefresh
 
 # 1. Page Config
-st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon = "⛳", layout="wide")
+# Fixed: 'page_logo' changed to 'page_icon'
+st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", layout="wide")
 
-# Auto-refresh every 5 minutes
+# Auto-refresh every 5 minutes to catch the latest scraper updates
 st_autorefresh(interval=5 * 60 * 1000, key="datarefresh")
 
-# 2. Authentication
+# 2. Authentication & Data Fetching
 def get_data():
-    # Use the same secret as your scraper
+    # Fetching credentials from Streamlit Secrets
     creds_json = json.loads(os.environ["GCP_CREDS"])
     scope = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
     creds = Credentials.from_service_account_info(creds_json, scopes=scope)
@@ -24,25 +25,37 @@ def get_data():
     sheet = client.open("Augusta_Masters_2026").sheet1
     data = sheet.get_all_values()
     
-    # The first row is the timestamp
+    # First row: timestamp | Second row: headers | Rest: data
     timestamp = data[0][0]
-    # The second row is headers, the rest is data
     df = pd.DataFrame(data[2:], columns=data[1])
+    
+    # Convert to numeric so sorting and math work correctly
     df["Total Score"] = pd.to_numeric(df["Total Score"])
     return df, timestamp
+
+# 3. Styling Logic
+def apply_masters_colors(val):
+    if val < 0:
+        return 'color: #B22222; font-weight: bold;' # Augusta Red
+    else:
+        return 'color: #006747;' # Masters Green
 
 try:
     df, last_updated = get_data()
 
-    # 3. Header & Metrics
-    st.title("2026 Augusta Masters Draft Leaderboard")
+    # Header and metrics
+    st.title("2026 Augusta Masters Draft")
     st.caption(f"{last_updated}")
 
     col1, col2, col3 = st.columns(3)
+    
+    # Get the top player (Rank 1)
     leader = df.iloc[0]
     
     with col1:
-        st.metric("Current Leader", leader["Name"], f"{leader['Total Score']} To Par", delta_color="inverse")
+        # 'inverse' makes negative numbers show as green-ish in metrics, 
+        # but the actual text color below in the table will be Augusta Red.
+        st.metric("Current Leader", leader["Name"], f"{leader['Total Score']} To Par")
     with col2:
         st.metric("Field Average", f"{round(df['Total Score'].mean(), 1)}")
     with col3:
@@ -50,38 +63,39 @@ try:
 
     st.divider()
 
-    # 4. Main Leaderboard Table
+    # --- OFFICIAL STANDINGS TABLE ---
     st.subheader("Official Standings")
     
-    # Styling the dataframe for a professional look
-    def color_scores(val):
-        color = 'red' if val < 0 else 'black'
-        return f'color: {color}'
-
-    styled_df = df.style.applymap(color_scores, subset=['Total Score'])
-    st.table(styled_df)
-
-    # 5. Visual Analysis
-    st.subheader("Score Distribution")
+    # Apply the Augusta styling to the Total Score column
+    styled_df = df.style.map(apply_masters_colors, subset=['Total Score'])
     
+    # Using st.dataframe for a cleaner, interactive look (or st.table for static)
+    st.dataframe(styled_df, use_container_width=True, hide_index=True)
+
+    # --- VISUAL ANALYSIS ---
+    st.subheader("Score Distribution")
+    # Chart colors: Red for leaders, Masters Green for the rest
     chart = alt.Chart(df).mark_bar().encode(
         x=alt.X('Total Score:Q', title="Score (Lower is Better)"),
         y=alt.Y('Name:N', sort='x', title="Participant"),
         color=alt.condition(
-            alt.datum['Total Score'] <= 0,
-            alt.value('#006747'), # Masters Green
-            alt.value('#808080')  # Grey for over par
-        )
+            alt.datum['Total Score'] < 0,
+            alt.value('#B22222'), # Augusta Red for leaders
+            alt.value('#006747')  # Masters Green for everyone else
+        ),
+        tooltip=['Name', 'Total Score', 'Roster Breakdown']
     ).properties(height=400)
 
     st.altair_chart(chart, use_container_width=True)
 
-    # 6. Roster Deep Dive
-    with st.expander("View Detailed Roster Breakdowns"):
+    # Roster Breakdown
+    with st.expander("View Roster Breakdowns"):
         for index, row in df.iterrows():
-            st.write(f"**{row['Name']}**")
+            st.markdown(f"### {row['Name']}")
             st.info(row['Roster Breakdown'])
 
 except Exception as e:
     st.error("Waiting for live data...")
-    st.info("Ensure your GitHub Action has run at least once to populate the Google Sheet.")
+    st.info("Check your GitHub Actions logs if this message persists.")
+    # Show the actual error for debugging
+    # st.write(e)
