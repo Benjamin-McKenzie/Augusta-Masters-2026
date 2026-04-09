@@ -1,7 +1,7 @@
 name: Masters Fantasy Update
 on:
   schedule:
-    - cron: '*/15 * * * *' 
+    - cron: '*/5 * * * *' 
   workflow_dispatch:      # Allows for manual running
 
 jobs:
