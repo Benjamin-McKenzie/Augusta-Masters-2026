@@ -27,23 +27,27 @@ def get_masters_scores():
         
         for row in table.find_all('tr')[1:]:
             cols = row.find_all('td')
-            # Check for at least 3 columns (Pos, Player, Score)
-            if len(cols) < 3: continue 
+            # Using your original working index check
+            if len(cols) < 4: continue 
             
-            name = cols[1].text.strip().replace('(a)', '').strip()
-            raw_score = cols[2].text.strip().upper()
+            # REVERTED TO YOUR WORKING INDICES: 2 for Name, 3 for Score
+            name = cols[2].text.strip().replace('(a)', '').strip()
+            raw_score = cols[3].text.strip().upper()
             
-            # Safely grab Thru if it exists (usually Index 4)
-            thru = cols[4].text.strip() if len(cols) > 4 else "N/A"
+            # THRU is at Index 5 if Name is 2 and Score is 3
+            thru = cols[5].text.strip() if len(cols) > 5 else "N/A"
+            if not thru or thru == "--": thru = "Pre"
             
             # Score Logic
-            if "CUT" in raw_score: score = 80
-            elif raw_score == "E": score = 0
+            if raw_score == "E" or raw_score == "PAR":
+                score = 0
             else:
                 try:
+                    # Handles different types of dashes used by ESPN
                     clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
                     score = int(clean_score)
-                except: score = 0 
+                except:
+                    score = 0 
             
             player_data[name] = {"score": score, "thru": thru}
             
@@ -53,7 +57,6 @@ def get_masters_scores():
         return {}
 
 def update_leaderboard():
-    # Draft picks
     draft = {
         "Shane": ["Scottie Scheffler", "Patrick Cantlay", "Shane Lowry", "Sungjae Im"],
         "Erik": ["Xander Schauffele", "Jordan Spieth", "Chris Gotterup", "Sepp Straka"],
@@ -69,9 +72,7 @@ def update_leaderboard():
     if not stats: return
 
     sheet.clear()
-    utc_now = datetime.datetime.now(pytz.utc)
-    est_tz = pytz.timezone("US/Eastern") 
-    est_now = utc_now.astimezone(est_tz).strftime("%m/%d/%Y %I:%M %p")
+    est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
 
     sheet.append_row([f"Last Updated: {est_now} EST"])
     sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
@@ -82,22 +83,15 @@ def update_leaderboard():
         breakdown_parts = []
         
         for p in roster:
-            # Safely get the dict for this player
-            p_stats = stats.get(p)
+            # Match against the new dictionary format
+            p_data = stats.get(p)
             
-            if p_stats:
-                s = p_stats.get("score", 0)
-                t = str(p_stats.get("thru", "N/A"))
-                
-                # Format 'Thru' label
-                if t.isdigit():
-                    t_label = f"Thru {t}"
-                elif t == "F":
-                    t_label = "Finished"
-                else:
-                    t_label = t
+            if p_data:
+                s = p_data["score"]
+                t = p_data["thru"]
+                # Display "Thru X" for numbers, otherwise show the text (like Tee Times)
+                t_label = f"Thru {t}" if t.isdigit() else t
             else:
-                # Fallback if player name in draft doesn't match ESPN
                 s = 0
                 t_label = "N/A"
             
@@ -107,7 +101,7 @@ def update_leaderboard():
         breakdown_string = " | ".join(breakdown_parts)
         final_list.append([manager, total_team_score, breakdown_string])
 
-    # Re-sort based on the numeric team score
+    # Sort by total score (lowest is best in golf)
     final_list.sort(key=lambda x: x[1])
 
     for idx, row in enumerate(final_list, start=1):
