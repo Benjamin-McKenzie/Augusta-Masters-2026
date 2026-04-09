@@ -104,6 +104,46 @@ try:
 
     st.altair_chart(chart, use_container_width=True)
 
+    # Trend line progress tracker
+    st.divider()
+    st.subheader("Tournament Progress")
+
+    @st.cache_data(ttl=60)
+    def get_trend_data():
+        try:
+            creds_json = json.loads(os.environ["GCP_CREDS"])
+            creds = Credentials.from_service_account_info(creds_json, scopes=SCOPE)
+            client = gspread.authorize(creds)
+            t_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
+            t_data = t_sheet.get_all_values()
+            if len(t_data) > 1:
+                return pd.DataFrame(t_data[1:], columns=t_data[0])
+            return None
+        except:
+            return None
+
+    trend_df = get_trend_data()
+
+    if trend_df is not None:
+        # 1. Convert scores to numeric
+        for col in trend_df.columns[1:]:
+            trend_df[col] = pd.to_numeric(trend_df[col])
+        
+        # 2. Reshape data for the chart (from wide to long)
+        trend_long = trend_df.melt(id_vars=["Timestamp"], var_name="Manager", value_name="Score")
+        
+        # 3. Create the Line Chart
+        trend_chart = alt.Chart(trend_long).mark_line(point=True).encode(
+            x=alt.X('Timestamp:N', title="Time (EST)", axis=alt.Axis(labelAngle=-45)),
+            y=alt.Y('Score:Q', title="Total Score", scale=alt.Scale(reverse=True)), # Reverse so lower scores are on top
+            color=alt.Color('Manager:N', title="Manager"),
+            tooltip=['Timestamp', 'Manager', 'Score']
+        ).properties(height=400).interactive()
+
+        st.altair_chart(trend_chart, use_container_width=True)
+    else:
+        st.info("Waiting for more data points to generate trend lines...")
+
     # End of day tracking
     st.divider()
     st.subheader("End of Day Results")
