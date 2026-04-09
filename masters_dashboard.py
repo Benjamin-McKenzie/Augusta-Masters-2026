@@ -8,7 +8,7 @@ import altair as alt
 from streamlit_autorefresh import st_autorefresh
 
 # 1. Page Config
-st.set_page_config(page_title="2026 Augusta Masters Draft", layout="wide")
+st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon = "⛳", layout="wide")
 
 # Auto-refresh every 5 minutes
 st_autorefresh(interval=5 * 60 * 1000, key="datarefresh")
