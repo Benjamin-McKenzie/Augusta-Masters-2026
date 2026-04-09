@@ -37,7 +37,8 @@ def get_masters_scores():
                 score = 0
             else:
                 try:
-                    score = int(raw_score.replace('+', ''))
+                    clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
+                    score = int(clean_score)
                 except ValueError:
                     score = 0 
             player_scores[name] = score
