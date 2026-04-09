@@ -111,6 +111,23 @@ def update_leaderboard():
         sheet.append_row([idx] + row)
     print(f"Leaderboard updated at {est_now}")
 
+    # Trend tracking with each update
+    try:
+        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
+        
+        # Build the row starting with the timestamp
+        # use the draft keys to ensure the scores are in same column
+        trend_row = [est_now]
+        for manager in draft.keys():
+            # Find the score for this manager from our final_list
+            mgr_score = next(item[1] for item in final_list if item[0] == manager)
+            trend_row.append(mgr_score)
+            
+        trend_sheet.append_row(trend_row)
+        print("📈 Trend data point recorded.")
+    except Exception as e:
+        print(f"Trend Error: {e}")
+
     # End of Day snapshot tracker/saver
     # 1. Determine the current day in EST
     est_tz = pytz.timezone("US/Eastern")
