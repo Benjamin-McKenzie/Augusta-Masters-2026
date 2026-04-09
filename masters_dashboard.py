@@ -15,6 +15,7 @@ st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", lay
 st_autorefresh(interval=5 * 60 * 1000, key="datarefresh")
 
 # 2. Authentication & Data Fetching
+@st.cache_data(ttl=60) # fetches every minute from sheet
 def get_data():
     # Fetching credentials from Streamlit Secrets
     creds_json = json.loads(os.environ["GCP_CREDS"])
