@@ -8,19 +8,19 @@ import altair as alt
 from streamlit_autorefresh import st_autorefresh
 
 # 1. Page Config
-# Fixed: 'page_logo' changed to 'page_icon'
 st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", layout="wide")
 
-# Autorefresh every 1 minutes to catch the latest scraper updates
+# Global variables
+SCOPE = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+
+# Auto-refresh every 1 minute to catch the latest scraper updates
 st_autorefresh(interval=1 * 60 * 1000, key="datarefresh")
 
 # 2. Authentication & Data Fetching
 @st.cache_data(ttl=60) # fetches every minute from sheet
 def get_data():
-    # Fetching credentials from Streamlit Secrets
     creds_json = json.loads(os.environ["GCP_CREDS"])
-    scope = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
-    creds = Credentials.from_service_account_info(creds_json, scopes=scope)
+    creds = Credentials.from_service_account_info(creds_json, scopes=SCOPE)
     client = gspread.authorize(creds)
     
     sheet = client.open("Augusta_Masters_2026").sheet1
@@ -34,6 +34,21 @@ def get_data():
     df["Total Score"] = pd.to_numeric(df["Total Score"])
     return df, timestamp
 
+# Helper function to load historical tabs
+@st.cache_data(ttl=3600) # Long cache since this data doesn't change
+def get_historical_data(day_name):
+    try:
+        creds_json = json.loads(os.environ["GCP_CREDS"])
+        creds = Credentials.from_service_account_info(creds_json, scopes=SCOPE)
+        client = gspread.authorize(creds)
+        sheet = client.open("Augusta_Masters_2026").worksheet(day_name)
+        data = sheet.get_all_values()
+        if len(data) > 1:
+            return pd.DataFrame(data[1:], columns=data[0])
+        return None
+    except:
+        return None
+
 # 3. Styling Logic
 def apply_masters_colors(val):
     if val < 0:
@@ -41,6 +56,7 @@ def apply_masters_colors(val):
     else:
         return 'color: #006747;' # Masters Green
 
+# --- DASHBOARD UI ---
 try:
     df, last_updated = get_data()
 
@@ -49,13 +65,9 @@ try:
     st.caption(f"{last_updated}")
 
     col1, col2, col3 = st.columns(3)
-    
-    # Get the top player (Rank 1)
     leader = df.iloc[0]
     
     with col1:
-        # 'inverse' makes negative numbers show as green-ish in metrics, 
-        # but the actual text color below in the table will be Augusta Red.
         st.metric("Current Leader", leader["Name"], f"{leader['Total Score']} To Par")
     with col2:
         st.metric("Field Average", f"{round(df['Total Score'].mean(), 1)}")
@@ -66,31 +78,26 @@ try:
 
     # --- OFFICIAL STANDINGS TABLE ---
     st.subheader("Official Standings")
-    
-    # Apply the Augusta styling to the Total Score column
     styled_df = df.style.map(apply_masters_colors, subset=['Total Score'])
-    
-    # Using st.dataframe for a cleaner, interactive look (or st.table for static)
     st.dataframe(styled_df, use_container_width=True, hide_index=True)
 
     # --- VISUAL ANALYSIS ---
     st.subheader("Score Distribution")
-
     min_score = int(df['Total Score'].min()) - 1
     max_score = int(df['Total Score'].max()) + 1
-    # Chart colors: Red for leaders, Masters Green for the rest
+
     chart = alt.Chart(df).mark_bar().encode(
         x=alt.X(
             'Total Score:Q',
             title="Score",
-            scale = alt.Scale(domain=[min_score, max_score]), 
+            scale=alt.Scale(domain=[min_score, max_score]), 
             axis=alt.Axis(tickMinStep=1, format='d')
         ),
         y=alt.Y('Name:N', sort='x', title="Participant"),
         color=alt.condition(
             alt.datum['Total Score'] < 0,
-            alt.value('#B22222'), # Augusta Red for leaders
-            alt.value('#006747')  # Masters Green for everyone else
+            alt.value('#B22222'), # Red
+            alt.value('#006747')  # Green
         ),
         tooltip=['Name', 'Total Score', 'Roster Breakdown']
     ).properties(height=400)
@@ -98,49 +105,30 @@ try:
     st.altair_chart(chart, use_container_width=True)
 
     # --- HISTORICAL TRACKING ---
-st.divider()
-st.subheader("End of Day Snapshots")
+    st.divider()
+    st.subheader("End of Day Snapshots")
 
-# Helper function to load historical tabs
-@st.cache_data(ttl=3600) # Long cache since this data doesn't change
-def get_historical_data(day_name):
-    try:
-        creds_json = json.loads(os.environ["GCP_CREDS"])
-        creds = Credentials.from_service_account_info(creds_json, scopes=scope)
-        client = gspread.authorize(creds)
-        sheet = client.open("Augusta_Masters_2026").worksheet(day_name)
-        data = sheet.get_all_values()
-        if len(data) > 1:
-            return pd.DataFrame(data[1:], columns=data[0])
-        return None
-    except:
-        return None
+    h_col1, h_col2, h_col3 = st.columns(3)
+    days = [("Thursday", h_col1), ("Friday", h_col2), ("Saturday", h_col3)]
 
-# Create 3 columns
-h_col1, h_col2, h_col3 = st.columns(3)
-
-days = [("Thursday", h_col1), ("Friday", h_col2), ("Saturday", h_col3)]
-
-for day_name, col in days:
-    hist_df = get_historical_data(day_name)
-    with col:
-        st.write(f"### {day_name}")
-        if hist_df is not None:
-            hist_df["Total Score"] = pd.to_numeric(hist_df["Total Score"])
-            
-            # Use the same chart logic as your main distribution
-            h_chart = alt.Chart(hist_df).mark_bar().encode(
-                x=alt.X('Total Score:Q', title=None, axis=alt.Axis(tickMinStep=1, format='d')),
-                y=alt.Y('Name:N', sort='x', title=None),
-                color=alt.condition(
-                    alt.datum['Total Score'] < 0,
-                    alt.value('#B22222'), # Red
-                    alt.value('#006747')  # Green
-                )
-            ).properties(height=250)
-            st.altair_chart(h_chart, use_container_width=True)
-        else:
-            st.info(f"Waiting for {day_name} results...")
+    for day_name, col in days:
+        hist_df = get_historical_data(day_name)
+        with col:
+            st.write(f"### {day_name}")
+            if hist_df is not None:
+                hist_df["Total Score"] = pd.to_numeric(hist_df["Total Score"])
+                h_chart = alt.Chart(hist_df).mark_bar().encode(
+                    x=alt.X('Total Score:Q', title=None, axis=alt.Axis(tickMinStep=1, format='d')),
+                    y=alt.Y('Name:N', sort='x', title=None),
+                    color=alt.condition(
+                        alt.datum['Total Score'] < 0,
+                        alt.value('#B22222'),
+                        alt.value('#006747')
+                    )
+                ).properties(height=250)
+                st.altair_chart(h_chart, use_container_width=True)
+            else:
+                st.info(f"Waiting for {day_name} results...")
 
     # Roster Breakdown
     with st.expander("View Roster Breakdowns"):
@@ -151,5 +139,4 @@ for day_name, col in days:
 except Exception as e:
     st.error("Waiting for live data...")
     st.info("Check your GitHub Actions logs if this message persists.")
-    # Show the actual error for debugging
-    # st.write(e)
+    # st.write(e) # Uncomment to debug
