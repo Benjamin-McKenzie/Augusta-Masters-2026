@@ -76,7 +76,7 @@ try:
     st.subheader("Score Distribution")
     # Chart colors: Red for leaders, Masters Green for the rest
     chart = alt.Chart(df).mark_bar().encode(
-        x=alt.X('Total Score:Q', title="Score"),
+        x=alt.X('Total Score:Q', title="Score", axis=alt.Axis(tickMinStep=1, format='d')),
         y=alt.Y('Name:N', sort='x', title="Participant"),
         color=alt.condition(
             alt.datum['Total Score'] < 0,
