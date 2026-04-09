@@ -7,16 +7,16 @@ import os
 import altair as alt
 from streamlit_autorefresh import st_autorefresh
 
-# 1. Page Config
+# 1 -  Page Config
 st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", layout="wide")
 
 # Global variables
 SCOPE = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
 
-# Auto-refresh every 1 minute to catch the latest scraper updates
+# Auto refresh every 1 minute to catch the latest scraper updates
 st_autorefresh(interval=1 * 60 * 1000, key="datarefresh")
 
-# 2. Authentication & Data Fetching
+# 2 - Authentication and data fetching
 @st.cache_data(ttl=60) # fetches every minute from sheet
 def get_data():
     creds_json = json.loads(os.environ["GCP_CREDS"])
@@ -35,7 +35,7 @@ def get_data():
     return df, timestamp
 
 # Helper function to load historical tabs
-@st.cache_data(ttl=3600) # Long cache since this data doesn't change
+@st.cache_data(ttl=3600) # long cache 
 def get_historical_data(day_name):
     try:
         creds_json = json.loads(os.environ["GCP_CREDS"])
@@ -49,14 +49,14 @@ def get_historical_data(day_name):
     except:
         return None
 
-# 3. Styling Logic
+# 3 - Style
 def apply_masters_colors(val):
     if val < 0:
         return 'color: #B22222; font-weight: bold;' # Augusta Red
     else:
         return 'color: #006747;' # Masters Green
 
-# --- DASHBOARD UI ---
+# Dashboard interface
 try:
     df, last_updated = get_data()
 
@@ -76,12 +76,12 @@ try:
 
     st.divider()
 
-    # --- OFFICIAL STANDINGS TABLE ---
+    # -Official standigns table
     st.subheader("Official Standings")
     styled_df = df.style.map(apply_masters_colors, subset=['Total Score'])
     st.dataframe(styled_df, use_container_width=True, hide_index=True)
 
-    # --- VISUAL ANALYSIS ---
+    # Score dist horizontal bar chart
     st.subheader("Score Distribution")
     min_score = int(df['Total Score'].min()) - 1
     max_score = int(df['Total Score'].max()) + 1
@@ -104,9 +104,9 @@ try:
 
     st.altair_chart(chart, use_container_width=True)
 
-    # --- HISTORICAL TRACKING ---
+    # End of day tracking
     st.divider()
-    st.subheader("End of Day Snapshots")
+    st.subheader("End of Day Results")
 
     h_col1, h_col2, h_col3 = st.columns(3)
     days = [("Thursday", h_col1), ("Friday", h_col2), ("Saturday", h_col3)]
