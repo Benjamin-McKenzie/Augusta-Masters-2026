@@ -11,8 +11,8 @@ from streamlit_autorefresh import st_autorefresh
 # Fixed: 'page_logo' changed to 'page_icon'
 st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", layout="wide")
 
-# Auto-refresh every 5 minutes to catch the latest scraper updates
-st_autorefresh(interval=5 * 60 * 1000, key="datarefresh")
+# Autorefresh every 1 minutes to catch the latest scraper updates
+st_autorefresh(interval=1 * 60 * 1000, key="datarefresh")
 
 # 2. Authentication & Data Fetching
 @st.cache_data(ttl=60) # fetches every minute from sheet
