@@ -104,12 +104,39 @@ def update_leaderboard():
         breakdown_string = " | ".join(breakdown_parts)
         final_list.append([manager, total_team_score, breakdown_string])
 
-    # Sort by total score (lowest is best in golf)
+    # Sort by total score
     final_list.sort(key=lambda x: x[1])
 
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
     print(f"Leaderboard updated at {est_now}")
+
+    # End of Day snapshot tracker/saver
+    # 1. Determine the current day in EST
+    est_tz = pytz.timezone("US/Eastern")
+    est_today = datetime.datetime.now(pytz.utc).astimezone(est_tz).strftime("%A").lower()
+    
+    # 2. Check if the tournament day is one we want to track
+    days_to_track = ["thursday", "friday", "saturday"]
+    if est_today in days_to_track:
+        try:
+            # 3. Check if EVERYONE in the field has finished (Status 'F')
+            all_finished = all(p_stats.get('thru') == 'F' for p_stats in stats.values())
+            
+            if all_finished:
+                # Open the specific tab for today 
+                # Capitalize to match tab names: .title()
+                day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
+                
+                # Only write if the tab is empty (prevents constant overwriting)
+                if not day_sheet.get_all_values():
+                    # Write the same final_list data we just put in Sheet1
+                    day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
+                    for idx, row in enumerate(final_list, start=1):
+                        day_sheet.append_row([idx] + row)
+                    print(f"EOD snapshot saved to {est_today.title()}")
+        except Exception as e:
+            print(f"Snapshot Error: {e}")
 
 if __name__ == "__main__":
     update_leaderboard()
