@@ -106,7 +106,7 @@ try:
 
     # Trend line progress tracker
     st.divider()
-    st.subheader("Tournament Progress")
+    st.subheader("Trend")
 
     @st.cache_data(ttl=60)
     def get_trend_data():
