@@ -75,12 +75,15 @@ try:
 
     # --- VISUAL ANALYSIS ---
     st.subheader("Score Distribution")
+
+    min_score = int(df['Total Score'].min()) - 1
+    max_score = int(df['Total Score'].max()) + 1
     # Chart colors: Red for leaders, Masters Green for the rest
     chart = alt.Chart(df).mark_bar().encode(
         x=alt.X(
             'Total Score:Q',
             title="Score",
-            scale = alt.Scale(nice=True), 
+            scale = alt.Scale(domain=[min_score, max_score]), 
             axis=alt.Axis(tickMinStep=1, format='d')
         ),
         y=alt.Y('Name:N', sort='x', title="Participant"),
