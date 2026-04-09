@@ -97,6 +97,51 @@ try:
 
     st.altair_chart(chart, use_container_width=True)
 
+    # --- HISTORICAL TRACKING ---
+st.divider()
+st.subheader("End of Day Snapshots")
+
+# Helper function to load historical tabs
+@st.cache_data(ttl=3600) # Long cache since this data doesn't change
+def get_historical_data(day_name):
+    try:
+        creds_json = json.loads(os.environ["GCP_CREDS"])
+        creds = Credentials.from_service_account_info(creds_json, scopes=scope)
+        client = gspread.authorize(creds)
+        sheet = client.open("Augusta_Masters_2026").worksheet(day_name)
+        data = sheet.get_all_values()
+        if len(data) > 1:
+            return pd.DataFrame(data[1:], columns=data[0])
+        return None
+    except:
+        return None
+
+# Create 3 columns
+h_col1, h_col2, h_col3 = st.columns(3)
+
+days = [("Thursday", h_col1), ("Friday", h_col2), ("Saturday", h_col3)]
+
+for day_name, col in days:
+    hist_df = get_historical_data(day_name)
+    with col:
+        st.write(f"### {day_name}")
+        if hist_df is not None:
+            hist_df["Total Score"] = pd.to_numeric(hist_df["Total Score"])
+            
+            # Use the same chart logic as your main distribution
+            h_chart = alt.Chart(hist_df).mark_bar().encode(
+                x=alt.X('Total Score:Q', title=None, axis=alt.Axis(tickMinStep=1, format='d')),
+                y=alt.Y('Name:N', sort='x', title=None),
+                color=alt.condition(
+                    alt.datum['Total Score'] < 0,
+                    alt.value('#B22222'), # Red
+                    alt.value('#006747')  # Green
+                )
+            ).properties(height=250)
+            st.altair_chart(h_chart, use_container_width=True)
+        else:
+            st.info(f"Waiting for {day_name} results...")
+
     # Roster Breakdown
     with st.expander("View Roster Breakdowns"):
         for index, row in df.iterrows():
