@@ -124,27 +124,23 @@ try:
 
     trend_df = get_trend_data()
 
+
     if trend_df is not None:
-        # 1. Convert scores to numeric
-        for col in trend_df.columns[1:]:
-            trend_df[col] = pd.to_numeric(trend_df[col])
-
-        # Convert the 'Timestamp' column to actual datetimes
-        trend_df['Timestamp'] = pd.to_datetime(trend_df['Timestamp'], format='%m/%d/%Y %I:%M %p')
-
-        # Sort the dataframe so the lines connect in the right order
-        trend_df = trend_df.sort_values('Timestamp')
-        
-        # 2. Reshape data for the chart (from wide to long)
-        trend_long = trend_df.melt(id_vars=["Timestamp"], var_name="Manager", value_name="Score")
-        
-        # 3. Create the Line Chart
-        trend_chart = alt.Chart(trend_long).mark_line(point=True).encode(
-            x=alt.X('Timestamp:T', title="Time (EST)", axis=alt.Axis(labelAngle=-45)),
-            y=alt.Y('Score:Q', title="Total Score", scale=alt.Scale(reverse=True)), # Reverse so lower scores are on top
+        # Match the new format from masters.py
+        trend_df.columns = ["Hole", "Manager", "Score"]
+        trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
+        trend_df["Score"] = pd.to_numeric(trend_df["Score"])
+    
+        # Sort by Hole to ensure the line flows 1 -> 18
+        trend_df = trend_df.sort_values("Hole")
+    
+        # New Line Chart based on Hole instead of Timestamp
+        trend_chart = alt.Chart(trend_df).mark_line(point=True).encode(
+            x=alt.X('Hole:Q', title="Hole Number", scale=alt.Scale(domain=[1, 18])),
+            y=alt.Y('Score:Q', title="Team Score", scale=alt.Scale(reverse=True)),
             color=alt.Color('Manager:N', title="Manager"),
-            tooltip=['Timestamp', 'Manager', 'Score']
-        ).properties(height=400).interactive()
+            tooltip=['Hole', 'Manager', 'Score']
+            ).properties(height=400).interactive()
 
         st.altair_chart(trend_chart, use_container_width=True)
     else:
