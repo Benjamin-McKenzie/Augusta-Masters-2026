@@ -8,7 +8,7 @@ import altair as alt
 from streamlit_autorefresh import st_autorefresh
 
 # 1. Page Config
-st.set_page_config(page_title="2026 Masters Fantasy", page_icon="⛳", layout="wide")
+st.set_page_config(page_title="2026 Augusta Masters Draft", layout="wide")
 
 # Auto-refresh every 5 minutes
 st_autorefresh(interval=5 * 60 * 1000, key="datarefresh")
@@ -35,7 +35,7 @@ try:
     df, last_updated = get_data()
 
     # 3. Header & Metrics
-    st.title("⛳ 2026 Masters Fantasy Leaderboard")
+    st.title("2026 Augusta Masters Draft Leaderboard")
     st.caption(f"{last_updated}")
 
     col1, col2, col3 = st.columns(3)
@@ -51,7 +51,7 @@ try:
     st.divider()
 
     # 4. Main Leaderboard Table
-    st.subheader("🏆 Official Standings")
+    st.subheader("Official Standings")
     
     # Styling the dataframe for a professional look
     def color_scores(val):
@@ -62,7 +62,7 @@ try:
     st.table(styled_df)
 
     # 5. Visual Analysis
-    st.subheader("📊 Score Distribution")
+    st.subheader("Score Distribution")
     
     chart = alt.Chart(df).mark_bar().encode(
         x=alt.X('Total Score:Q', title="Score (Lower is Better)"),
@@ -77,7 +77,7 @@ try:
     st.altair_chart(chart, use_container_width=True)
 
     # 6. Roster Deep Dive
-    with st.expander("🔍 View Detailed Roster Breakdowns"):
+    with st.expander("View Detailed Roster Breakdowns"):
         for index, row in df.iterrows():
             st.write(f"**{row['Name']}**")
             st.info(row['Roster Breakdown'])
