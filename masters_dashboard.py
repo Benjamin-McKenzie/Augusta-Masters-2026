@@ -134,7 +134,10 @@ try:
     with st.expander("View Roster Breakdowns"):
         for index, row in df.iterrows():
             st.markdown(f"### {row['Name']}")
-            st.info(row['Roster Breakdown'])
+# breaks the one long line at the | so the breakdown is clearer
+            individual_players = row['Roster Breakdown'].split(" | ")
+            for player_entry in individual_players:
+                st.markdown(f"- {player_entry}")
 
 except Exception as e:
     st.error("Waiting for live data...")
