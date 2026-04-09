@@ -39,14 +39,17 @@ def get_masters_scores():
             if not thru or thru == "--": thru = "Pre"
             
             # Score Logic
-            if raw_score == "E" or raw_score == "PAR":
+            if "CUT" in raw_score: 
+                score = 80
+            elif raw_score in ["E", "PAR", "EVEN"]:
                 score = 0
             else:
                 try:
-                    # Handles different types of dashes used by ESPN
+                    # Standardize hyphens so int() works for negative scores
                     clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
                     score = int(clean_score)
                 except:
+                    # Fallback for players who haven't teed off yet
                     score = 0 
             
             player_data[name] = {"score": score, "thru": thru}
