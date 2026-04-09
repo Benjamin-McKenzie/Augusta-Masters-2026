@@ -1,0 +1,9 @@
+streamlit
+gspread
+google-auth
+pytz
+requests
+beautifulsoup4
+pandas
+altair
+streamlit-autorefresh
