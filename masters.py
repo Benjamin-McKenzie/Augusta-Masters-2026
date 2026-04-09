@@ -18,7 +18,7 @@ sheet = client.open("Augusta_Masters_2026").sheet1
 
 def get_masters_scores():
     url = "https://www.espn.com/golf/leaderboard"
-    player_data = {} # Renamed for clarity: stores score AND thru
+    player_data = {}
     try:
         headers = {'User-Agent': 'Mozilla/5.0'}
         response = requests.get(url, headers=headers, timeout=10)
@@ -27,22 +27,24 @@ def get_masters_scores():
         
         for row in table.find_all('tr')[1:]:
             cols = row.find_all('td')
-            if len(cols) < 5: continue # Ensure we have enough columns for 'Thru'
+            # Check for at least 3 columns (Pos, Player, Score)
+            if len(cols) < 3: continue 
             
             name = cols[1].text.strip().replace('(a)', '').strip()
             raw_score = cols[2].text.strip().upper()
-            thru = cols[4].text.strip() # Index 4 is the 'THRU' column
             
-            # 1. Handle Score Logic (same as before)
+            # Safely grab Thru if it exists (usually Index 4)
+            thru = cols[4].text.strip() if len(cols) > 4 else "N/A"
+            
+            # Score Logic
             if "CUT" in raw_score: score = 80
             elif raw_score == "E": score = 0
             else:
                 try:
                     clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
                     score = int(clean_score)
-                except ValueError: score = 0 
+                except: score = 0 
             
-            # 2. Store both values in a sub-dictionary
             player_data[name] = {"score": score, "thru": thru}
             
         return player_data
@@ -74,26 +76,38 @@ def update_leaderboard():
     sheet.append_row([f"Last Updated: {est_now} EST"])
     sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
 
+    final_list = []
     for manager, roster in draft.items():
         total_team_score = 0
         breakdown_parts = []
         
         for p in roster:
-            # Fallback if player name doesn't match ESPN exactly
-            p_data = stats.get(p, {"score": 0, "thru": "N/A"})
-            score = p_data["score"]
-            thru = p_data["thru"]
+            # Safely get the dict for this player
+            p_stats = stats.get(p)
             
-            # Format the 'Thru' display
-            # If it's a number, make it 'Thru 4'. If it's 'F' or a time '10:45 AM', leave it.
-            thru_label = f"Thru {thru}" if thru.isdigit() else thru
+            if p_stats:
+                s = p_stats.get("score", 0)
+                t = str(p_stats.get("thru", "N/A"))
+                
+                # Format 'Thru' label
+                if t.isdigit():
+                    t_label = f"Thru {t}"
+                elif t == "F":
+                    t_label = "Finished"
+                else:
+                    t_label = t
+            else:
+                # Fallback if player name in draft doesn't match ESPN
+                s = 0
+                t_label = "N/A"
             
-            total_team_score += score
-            breakdown_parts.append(f"{p}: {score} ({thru_label})")
+            total_team_score += s
+            breakdown_parts.append(f"{p}: {s} ({t_label})")
         
         breakdown_string = " | ".join(breakdown_parts)
         final_list.append([manager, total_team_score, breakdown_string])
 
+    # Re-sort based on the numeric team score
     final_list.sort(key=lambda x: x[1])
 
     for idx, row in enumerate(final_list, start=1):
