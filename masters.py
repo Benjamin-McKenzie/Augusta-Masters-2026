@@ -71,51 +71,38 @@ def update_leaderboard():
         "Zach": ["Tommy Fleetwood", "Matt Fitzpatrick", "Viktor Hovland", "Justin Thomas"],
     }
     
+    # 1. GET YESTERDAY'S SCORES AS A BASELINE
+    baseline_scores = {}
+    try:
+        thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
+        thurs_data = thurs_sheet.get_all_values()
+        if len(thurs_data) > 1:
+            # Roster breakdown contains the individual scores
+            # But let's just parse the scores from the stats dict we build
+            pass 
+    except:
+        pass
+
     stats = get_masters_scores()
     if not stats: return
 
-    # 1. Logic to convert 'thru' string to a numeric hole 
-    hole_map = {}
-    for p_name, p_data in stats.items():
-        t = p_data["thru"]
-        if t == "F":
-            h = 18
-        elif t.isdigit():
-            h = int(t)
-        else:
-            h = 0 # Tee times/Pre-round
-        hole_map[p_name] = h
-
-    # 2. Update TrendData using the hole-by-hole trigger
+    # 2. Persist previous scores if current ones are "Pre" or missing
+    # We'll use a helper to get the last known scores from Sheet1 before clearing
+    previous_standings = {}
     try:
-        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
-    
-        for manager, roster in draft.items():
-            # Get the holes completed for everyone on the roster
-            roster_holes = [hole_map.get(p, 0) for p in roster]
-            # The team has officially 'completed' the minimum hole shared by all members
-            team_hole = min(roster_holes)
-        
-            if team_hole > 0:
-                # Calculate the team's total score at this moment
-                team_score = sum([stats.get(p, {"score": 0})["score"] for p in roster])
-            
-                # Check if this specific Hole/Manager data point already exists 
-                # to prevent duplicate rows every 5 minutes
-                existing_data = trend_sheet.get_all_values()
-                is_duplicate = any(row[0] == str(team_hole) and row[1] == manager for row in existing_data)
-            
-                if not is_duplicate:
-                    # Store as: [Hole, Manager, Score]
-                    trend_sheet.append_row([team_hole, manager, team_score])
-                    print(f"Recorded Hole {team_hole} for {manager}")
-
-    except Exception as e:
-        print(f"Trend Error: {e}")
+        existing_rows = sheet.get_all_values()
+        for row in existing_rows[2:]: # Skip timestamp and header
+            # Parse the roster breakdown string: "Player: Score (Thru) | ..."
+            parts = row[3].split(" | ")
+            for part in parts:
+                p_name = part.split(":")[0].strip()
+                p_score = int(part.split(":")[1].split("(")[0].strip())
+                previous_standings[p_name] = p_score
+    except:
+        previous_standings = {p: 0 for roster in draft.values() for p in roster}
 
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
-
     sheet.append_row([f"Last Updated: {est_now} EST"])
     sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
 
@@ -125,30 +112,26 @@ def update_leaderboard():
         breakdown_parts = []
         
         for p in roster:
-            # Match against the new dictionary format
             p_data = stats.get(p)
             
-            if p_data:
+            # Use live score if it's numeric/valid, otherwise fallback to previous score
+            if p_data and p_data["thru"] != "Pre":
                 s = p_data["score"]
                 t = p_data["thru"]
-                # Display "Thru X" for numbers, otherwise show the text (like Tee Times)
-                t_label = f"Thru {t}" if t.isdigit() else t
+                t_label = f"Thru {t}" if t.isdigit() or t == "F" else t
             else:
-                s = 0
-                t_label = "N/A"
+                # Fallback to the score they had yesterday
+                s = previous_standings.get(p, 0)
+                t_label = p_data["thru"] if p_data else "Yet to Tee Off"
             
             total_team_score += s
             breakdown_parts.append(f"{p}: {s} ({t_label})")
         
-        breakdown_string = " | ".join(breakdown_parts)
-        final_list.append([manager, total_team_score, breakdown_string])
+        final_list.append([manager, total_team_score, " | ".join(breakdown_parts)])
 
-    # Sort by total score
     final_list.sort(key=lambda x: x[1])
-
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
-    print(f"Leaderboard updated at {est_now}")
 
     # End of Day snapshot tracker/saver
     # --- Corrected End of Day snapshot tracker ---
