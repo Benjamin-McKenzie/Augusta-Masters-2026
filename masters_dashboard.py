@@ -106,7 +106,7 @@ try:
 
     # Trend line progress tracker
     st.divider()
-    st.subheader("Trend")
+    st.subheader("Tournament Progress")
 
     @st.cache_data(ttl=60)
     def get_trend_data():
@@ -117,6 +117,7 @@ try:
             t_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
             t_data = t_sheet.get_all_values()
             if len(t_data) > 1:
+                # Update: Expecting 4 columns now: Hole, Manager, Score, Round
                 return pd.DataFrame(t_data[1:], columns=t_data[0])
             return None
         except:
@@ -124,27 +125,54 @@ try:
 
     trend_df = get_trend_data()
 
-
     if trend_df is not None:
-        # Match the new format from masters.py
-        trend_df.columns = ["Hole", "Manager", "Score"]
+        # 1. CLEANING & PROCESSING
+        # Handle the new 4-column format [Hole, Manager, Score, Round]
+        trend_df.columns = ["Hole", "Manager", "Score", "Round"]
         trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
+        
+        # Fill missing Round data (from Thursday) with '1', then convert to numeric
+        trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
+        
+        # Calculate 'Tournament Hole' (The x-axis that grows to the right)
+        # Round 1 Hole 5 = 5 | Round 2 Hole 5 = 23
+        trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
     
-        # Sort by Hole to ensure the line flows 1 -> 18
-        trend_df = trend_df.sort_values("Hole")
+        # Sort by the continuous Tournament Hole
+        trend_df = trend_df.sort_values("Tournament Hole")
     
-        # New Line Chart based on Hole instead of Timestamp
+        # 2. MAIN TREND CHART
         trend_chart = alt.Chart(trend_df).mark_line(point=True).encode(
-            x=alt.X('Hole:Q', title="Hole Number", scale=alt.Scale(domain=[1, 18])),
-            y=alt.Y('Score:Q', title="Team Score", scale=alt.Scale(reverse=True)),
+            x=alt.X(
+                'Tournament Hole:Q', 
+                title="Hole Progress (1 - 72)", 
+                # scale domain [1, None] prevents negatives and allows growth to the right
+                scale=alt.Scale(domain=[1, None], nice=False),
+                # axis settings: tickMinStep=1 prevents 16.5 labels; format='d' ensures integers
+                axis=alt.Axis(tickMinStep=1, format='d', grid=True)
+            ),
+            y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True)),
             color=alt.Color('Manager:N', title="Manager"),
-            tooltip=['Hole', 'Manager', 'Score']
-            ).properties(height=400).interactive()
+            tooltip=['Round', 'Hole', 'Manager', 'Score']
+        ).properties(height=450).interactive()
 
-        st.altair_chart(trend_chart, use_container_width=True)
+        # 3. ROUND SEPARATOR LINES
+        # Create dashed vertical lines at the end of each round (18.5, 36.5, etc)
+        rule_df = pd.DataFrame({'x': [18.5, 36.5, 54.5]})
+        rules = alt.Chart(rule_df).mark_rule(
+            color='white', 
+            strokeDash=[5,5], 
+            opacity=0.3
+        ).encode(x='x:Q')
+
+        # Combine the line chart and the round rules
+        final_chart = (trend_chart + rules)
+
+        st.altair_chart(final_chart, use_container_width=True)
     else:
         st.info("Waiting for more data points to generate trend lines...")
+   
 
     # End of day tracking
     st.divider()
