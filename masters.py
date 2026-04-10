@@ -25,40 +25,38 @@ def get_masters_scores():
         soup = BeautifulSoup(response.text, 'html.parser')
         table = soup.find('table', {'class': 'Table'})
         
+        # Dynamically find column indices from the header
+        headers_row = table.find('tr', {'class': 'Table__TR'})
+        header_cols = [th.get_text(strip=True).upper() for th in headers_row.find_all('th')]
+        
+        name_idx = header_cols.index('PLAYER') if 'PLAYER' in header_cols else 2
+        score_idx = header_cols.index('SCORE') if 'SCORE' in header_cols else 3
+        thru_idx = header_cols.index('THRU') if 'THRU' in header_cols else 5
+
         for row in table.find_all('tr')[1:]:
             cols = row.find_all('td')
-            # Using your original working index check
-            if len(cols) < 6: continue 
+            if len(cols) < max(name_idx, score_idx, thru_idx): continue 
             
-            # REVERTED TO YOUR WORKING INDICES: 2 for Name, 3 for Score
-            name_cell = cols[2]
-            name_link = name_cell.find('a')
-            name = name_link.strip() if name_link else name_cell.get_text(strip = True)
-            name = name.replace('(a)', '').strip()
-        
-            raw_score = cols[3].text.strip().upper()
-             # THRU is at Index 5 if Name is 2 and Score is 3
-            thru = cols[5].text.strip() if len(cols) > 5 else ""
-
-            # If the Score column contains a tee time (e.g., "10:30 AM")
-            if ":" in raw_score and ("AM" in raw_score or "PM" in raw_score):
-                thru = raw_score # Move tee time to thru label
-                score = 0
-            elif "CUT" in raw_score: 
+            # Use <a> tag to get clean name, ignoring flags and icons
+            name_link = cols[name_idx].find('a')
+            if not name_link: continue
+            name = name_link.get_text(strip=True).replace('(a)', '').strip()
+            
+            raw_score = cols[score_idx].get_text(strip=True).upper()
+            thru = cols[thru_idx].get_text(strip=True)
+            if not thru or thru == "--": thru = "Pre"
+            
+            # Score Logic
+            if "CUT" in raw_score: 
                 score = 80
-            elif raw_score in ["E", "PAR", "EVEN", "", "-", "--"]:
+            elif raw_score in ["E", "PAR", "EVEN", "-", ""]:
                 score = 0
             else:
                 try:
-                    # Handle different hyphen characters for negative scores
                     clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
                     score = int(clean_score)
                 except:
                     score = 0 
-            
-            # Final cleanup for 'thru'
-            if not thru or thru == "--": 
-                thru = "Pre"
             
             player_data[name] = {"score": score, "thru": thru}
             
@@ -82,22 +80,36 @@ def update_leaderboard():
     stats = get_masters_scores()
     if not stats: return
 
-    previous_standings = {}
+    # --- 1. PERSISTENCE LOGIC: Get Yesterday's Baseline ---
+    yesterday_scores = {}
     try:
-        existing_rows = sheet.get_all_values()
-        # Skip the timestamp and header rows, then parse the roster breakdown
-        if len(existing_rows) > 2:
-            for row in existing_rows[2:]: 
-                parts = row[3].split(" | ")
-                for part in parts:
-                    p_name = part.split(":")[0].strip()
-                    # Extract the score number from the string "Player Name: Score (Thru X)"
-                    score_val = part.split(":")[1].split("(")[0].strip()
-                    previous_standings[p_name] = int(score_val)
+        thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
+        thurs_data = thurs_sheet.get_all_values()
+        # Parse the Roster Breakdown strings from Thursday's final results
+        for row in thurs_data[1:]: # Skip header
+            roster_items = row[3].split(" | ")
+            for item in roster_items:
+                p_name = item.split(":")[0].strip()
+                p_score = int(item.split(":")[1].split("(")[0].strip())
+                yesterday_scores[p_name] = p_score
     except Exception as e:
-        print(f"Note: Could not read previous standings: {e}")
+        print(f"Persistence Error: {e}")
 
-    # --- 2. UPDATE LIVE STANDINGS ---
+    # --- 2. TREND DATA LOGIC ---
+    hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
+                for p, d in stats.items()}
+    try:
+        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
+        existing_trend = trend_sheet.get_all_values()
+        for manager, roster in draft.items():
+            team_hole = min([hole_map.get(p, 0) for p in roster])
+            if team_hole > 0:
+                team_score = sum([stats.get(p, {"score": yesterday_scores.get(p, 0)})["score"] for p in roster])
+                if not any(row[0] == str(team_hole) and row[1] == manager for row in existing_trend):
+                    trend_sheet.append_row([team_hole, manager, team_score])
+    except: pass
+
+    # --- 3. OFFICIAL STANDINGS UPDATE ---
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
     sheet.append_row([f"Last Updated: {est_now} EST"])
@@ -110,14 +122,13 @@ def update_leaderboard():
         for p in roster:
             p_data = stats.get(p)
             
-            # If the player is on the course (numeric 'thru') or finished ('F')
+            # If they have a numeric hole number or 'F', use the live tournament total
             if p_data and (p_data["thru"].isdigit() or p_data["thru"] == "F"):
                 s = p_data["score"]
                 t_label = f"Thru {p_data['thru']}" if p_data['thru'].isdigit() else "F"
             else:
-                # If they haven't started, use their cumulative score from yesterday
-                s = previous_standings.get(p, 0)
-                # Display the tee time (e.g. '12:32 PM') or 'Pre'
+                # Fallback to Thursday's score + show the Tee Time (e.g. 12:32 PM)
+                s = yesterday_scores.get(p, 0)
                 t_label = p_data["thru"] if p_data else "N/A"
             
             total_team_score += s
@@ -128,7 +139,6 @@ def update_leaderboard():
     final_list.sort(key=lambda x: x[1])
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
-
     # End of Day snapshot tracker/saver
     # --- Corrected End of Day snapshot tracker ---
     est_tz = pytz.timezone("US/Eastern")
