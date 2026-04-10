@@ -104,6 +104,7 @@ try:
 
     st.altair_chart(chart, use_container_width=True)
 
+    """
     # Trend line progress tracker
     st.divider()
     st.subheader("Tournament Progress")
@@ -161,7 +162,7 @@ try:
         st.altair_chart(trend_chart + rules + labels, use_container_width=True)
     else:
         st.info("Trend lines will appear once team data is recorded.")
-   
+"""
 
     # End of day tracking
     st.divider()
