@@ -1,20 +1,32 @@
 name: Masters Fantasy Update
+
 on:
   schedule:
-    - cron: '2/5 * * * *' 
+    - cron: '*/5 * * * *'  # Runs every 5 minutes
   workflow_dispatch:      # Allows for manual running
 
 jobs:
   run-script:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Install deps
-        run: pip install -r requirements.txt
-      - name: Update Google Sheet
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Update Main Leaderboard
         env:
           GCP_CREDS: ${{ secrets.GCP_CREDS }}
         run: python masters.py
+
+      - name: Run Trend Updater
+        env:
+          GCP_CREDS: ${{ secrets.GCP_CREDS }}
+        run: python trend_updater.py
