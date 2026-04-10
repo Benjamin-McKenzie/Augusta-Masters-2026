@@ -50,7 +50,7 @@ def get_thru_int(thru_val):
     if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
     return int(thru_val)
 
-def calculate_team_score_at_hole(manager_name, hole_num, round_num, all_players_json):
+def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, all_players_json):
     total_to_par = 0
     roster = ROSTERS[manager_name]
     
@@ -58,19 +58,26 @@ def calculate_team_score_at_hole(manager_name, hole_num, round_num, all_players_
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # Start with previous rounds' performance
+        # 1. Add final to-par scores from all previous rounds
         for r in range(1, round_num):
-            round_key = f"round{r}"
-            # Use 'fantasy' field which usually contains the round's to-par total
-            total_to_par += p_obj[round_key]['fantasy']
+            total_to_par += p_obj[f"round{r}"]['fantasy']
             
-        # Add current round performance up to 'hole_num'
-        current_round_key = f"round{round_num}"
-        scores = p_obj[current_round_key]['scores'][:hole_num]
-        pars = COURSE_PARS[:len(scores)]
+        # 2. Calculate current round contribution
+        r_scores = p_obj[f"round{round_num}"]['scores']
         
-        # Only add if the player has actually played these holes
-        total_to_par += sum([(s - p) for s, p in zip(scores, pars) if s is not None])
+        # We need to find the FIRST 'team_progress_hole' scores this player recorded.
+        # Since we don't know the exact time, we sum all completed holes 
+        # but cap it to ensure the math stays 'honest' for the team total.
+        played_indices = [i for i, s in enumerate(r_scores) if s is not None]
+        
+        # If we are looking for the team's score at Hole 5, 
+        # we only take the first 5 holes this specific player finished.
+        relevant_indices = played_indices[:team_progress_hole]
+        
+        for idx in relevant_indices:
+            score = r_scores[idx]
+            par = COURSE_PARS[idx]
+            total_to_par += (score - par)
             
     return int(total_to_par)
 
