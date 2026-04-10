@@ -96,18 +96,45 @@ def update_leaderboard():
         print(f"Persistence Error: {e}")
 
     # --- 2. TREND DATA LOGIC ---
+    # Keep this! It translates 'Thru' status into a number your chart can understand.
     hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
                 for p, d in stats.items()}
+
     try:
         trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
-        existing_trend = trend_sheet.get_all_values()
+        existing_rows = trend_sheet.get_all_values()
+        
+        # Calculate Current Round (Thursday=1, Friday=2, etc.)
+        now_est = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern"))
+        day_map = {"thursday": 1, "friday": 2, "saturday": 3, "sunday": 4}
+        curr_round = day_map.get(now_est.strftime("%A").lower(), 1)
+
         for manager, roster in draft.items():
-            team_hole = min([hole_map.get(p, 0) for p in roster])
+            roster_holes = [hole_map.get(p, 0) for p in roster]
+            # The team "completes" a hole only when the last player on the roster finishes it
+            team_hole = min(roster_holes)
+            
             if team_hole > 0:
+                # Use yesterday_scores as the baseline for players who haven't teed off yet today
                 team_score = sum([stats.get(p, {"score": yesterday_scores.get(p, 0)})["score"] for p in roster])
-                if not any(row[0] == str(team_hole) and row[1] == manager for row in existing_trend):
-                    trend_sheet.append_row([team_hole, manager, team_score])
-    except: pass
+                
+                # Check for duplicate: Match Hole (Col A), Manager (Col B), and Round (Col D)
+                # This prevents Thursday's data from blocking Friday's updates
+                is_duplicate = any(
+                    len(row) >= 4 and 
+                    row[0] == str(team_hole) and 
+                    row[1] == manager and 
+                    row[3] == str(curr_round) 
+                    for row in existing_rows
+                )
+                
+                if not is_duplicate:
+                    # Records: [Hole, Manager, Score, Round]
+                    trend_sheet.append_row([team_hole, manager, team_score, curr_round])
+                    print(f"Recorded R{curr_round} Hole {team_hole} for {manager}")
+
+    except Exception as e:
+        print(f"Trend Error: {e}")
 
     # --- 3. OFFICIAL STANDINGS UPDATE ---
     sheet.clear()
