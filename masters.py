@@ -71,36 +71,56 @@ def update_leaderboard():
         "Zach": ["Tommy Fleetwood", "Matt Fitzpatrick", "Viktor Hovland", "Justin Thomas"],
     }
     
-    # 1. GET YESTERDAY'S SCORES AS A BASELINE
-    baseline_scores = {}
-    try:
-        thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
-        thurs_data = thurs_sheet.get_all_values()
-        if len(thurs_data) > 1:
-            # Roster breakdown contains the individual scores
-            # But let's just parse the scores from the stats dict we build
-            pass 
-    except:
-        pass
-
     stats = get_masters_scores()
     if not stats: return
 
-    # 2. Persist previous scores if current ones are "Pre" or missing
-    # We'll use a helper to get the last known scores from Sheet1 before clearing
+    # --- 1. IMPROVED PERSISTENCE LOGIC ---
+    # First, try to get scores from Sheet1
     previous_standings = {}
     try:
         existing_rows = sheet.get_all_values()
-        for row in existing_rows[2:]: # Skip timestamp and header
-            # Parse the roster breakdown string: "Player: Score (Thru) | ..."
-            parts = row[3].split(" | ")
-            for part in parts:
-                p_name = part.split(":")[0].strip()
-                p_score = int(part.split(":")[1].split("(")[0].strip())
-                previous_standings[p_name] = p_score
+        if len(existing_rows) > 2:
+            for row in existing_rows[2:]: 
+                parts = row[3].split(" | ")
+                for part in parts:
+                    p_name = part.split(":")[0].strip()
+                    p_score = int(part.split(":")[1].split("(")[0].strip())
+                    previous_standings[p_name] = p_score
     except:
-        previous_standings = {p: 0 for roster in draft.values() for p in roster}
+        pass
 
+    # FALLBACK: If Sheet1 was empty/zeros, pull from the Thursday tab
+    if not previous_standings or all(v == 0 for v in previous_standings.values()):
+        try:
+            thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
+            thurs_data = thurs_sheet.get_all_values()
+            for row in thurs_data[1:]: # Skip "Rank, Name..." header
+                parts = row[3].split(" | ")
+                for part in parts:
+                    p_name = part.split(":")[0].strip()
+                    p_score = int(part.split(":")[1].split("(")[0].strip())
+                    previous_standings[p_name] = p_score
+        except:
+            # Absolute fallback to 0
+            previous_standings = {p: 0 for roster in draft.values() for p in roster}
+
+    # --- 2. HOLE MAPPING & TRENDS (Unchanged) ---
+    hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
+                for p, d in stats.items()}
+    
+    try:
+        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
+        existing_trend = trend_sheet.get_all_values()
+        for manager, roster in draft.items():
+            team_hole = min([hole_map.get(p, 0) for p in roster])
+            if team_hole > 0:
+                team_score = sum([stats.get(p, {"score": previous_standings.get(p, 0)})["score"] for p in roster])
+                if not any(row[0] == str(team_hole) and row[1] == manager for row in existing_trend):
+                    trend_sheet.append_row([team_hole, manager, team_score])
+    except:
+        pass
+
+    # --- 3. REVERT TO TEE TIMES & UPDATE LIVE STANDINGS ---
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
     sheet.append_row([f"Last Updated: {est_now} EST"])
@@ -110,19 +130,17 @@ def update_leaderboard():
     for manager, roster in draft.items():
         total_team_score = 0
         breakdown_parts = []
-        
         for p in roster:
             p_data = stats.get(p)
             
-            # Use live score if it's numeric/valid, otherwise fallback to previous score
-            if p_data and p_data["thru"] != "Pre":
+            # If the player is on the course or finished, use live score
+            if p_data and (p_data["thru"].isdigit() or p_data["thru"] == "F"):
                 s = p_data["score"]
-                t = p_data["thru"]
-                t_label = f"Thru {t}" if t.isdigit() or t == "F" else t
+                t_label = f"Thru {p_data['thru']}" if p_data['thru'].isdigit() else "F"
             else:
-                # Fallback to the score they had yesterday
+                # REVERTED: Use the actual scraped value (tee time) instead of "Yet to Tee Off"
                 s = previous_standings.get(p, 0)
-                t_label = p_data["thru"] if p_data else "Yet to Tee Off"
+                t_label = p_data["thru"] if p_data else "N/A"
             
             total_team_score += s
             breakdown_parts.append(f"{p}: {s} ({t_label})")
