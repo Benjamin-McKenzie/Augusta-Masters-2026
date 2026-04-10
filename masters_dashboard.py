@@ -35,7 +35,7 @@ def get_data():
     return df, timestamp
 
 # Helper function to load historical tabs
-@st.cache_data(ttl=3600) # long cache 
+@st.cache_data(ttl=60) # long cache 
 def get_historical_data(day_name):
     try:
         creds_json = json.loads(os.environ["GCP_CREDS"])
