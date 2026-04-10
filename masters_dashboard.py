@@ -127,11 +127,10 @@ try:
     trend_df = get_trend_data()
 
     if trend_df is not None:
-        # 1. CLEANING & PROCESSING
-        trend_df.columns = ["Hole", "Manager", "Score", "Round"]
         trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
-        trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
+        trend_df["Round"] = pd.to_numeric(trend_df["Round"])
+        trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
 
        
         # Calculate 
