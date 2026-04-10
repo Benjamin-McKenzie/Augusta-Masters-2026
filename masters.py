@@ -82,33 +82,20 @@ def update_leaderboard():
     stats = get_masters_scores()
     if not stats: return
 
-    # --- 1. IMPROVED PERSISTENCE LOGIC ---
     previous_standings = {}
     try:
         existing_rows = sheet.get_all_values()
+        # Skip the timestamp and header rows, then parse the roster breakdown
         if len(existing_rows) > 2:
             for row in existing_rows[2:]: 
                 parts = row[3].split(" | ")
                 for part in parts:
                     p_name = part.split(":")[0].strip()
-                    score_str = part.split(":")[1].split("(")[0].strip()
-                    previous_standings[p_name] = int(score_str)
-    except:
-        pass
-
-    # Fallback to Thursday tab if Sheet1 is empty or reset
-    if not previous_standings or all(v == 0 for v in previous_standings.values()):
-        try:
-            thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
-            thurs_data = thurs_sheet.get_all_values()
-            for row in thurs_data[1:]:
-                parts = row[3].split(" | ")
-                for part in parts:
-                    p_name = part.split(":")[0].strip()
-                    score_str = part.split(":")[1].split("(")[0].strip()
-                    previous_standings[p_name] = int(score_str)
-        except:
-            previous_standings = {p: 0 for roster in draft.values() for p in roster}
+                    # Extract the score number from the string "Player Name: Score (Thru X)"
+                    score_val = part.split(":")[1].split("(")[0].strip()
+                    previous_standings[p_name] = int(score_val)
+    except Exception as e:
+        print(f"Note: Could not read previous standings: {e}")
 
     # --- 2. UPDATE LIVE STANDINGS ---
     sheet.clear()
@@ -121,20 +108,16 @@ def update_leaderboard():
         total_team_score = 0
         breakdown_parts = []
         for p in roster:
-            # Flexible Name Matching: matches roster name with potentially longer scraped names
-            p_data = None
-            for scraped_name in stats:
-                if p in scraped_name or scraped_name in p:
-                    p_data = stats[scraped_name]
-                    break
+            p_data = stats.get(p)
             
-            # Logic: Use live scores for active players, fallback to Thursday for others
+            # If the player is on the course (numeric 'thru') or finished ('F')
             if p_data and (p_data["thru"].isdigit() or p_data["thru"] == "F"):
                 s = p_data["score"]
                 t_label = f"Thru {p_data['thru']}" if p_data['thru'].isdigit() else "F"
             else:
-                # Use yesterday's score + today's tee time label
+                # If they haven't started, use their cumulative score from yesterday
                 s = previous_standings.get(p, 0)
+                # Display the tee time (e.g. '12:32 PM') or 'Pre'
                 t_label = p_data["thru"] if p_data else "N/A"
             
             total_team_score += s
