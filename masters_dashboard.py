@@ -126,52 +126,40 @@ try:
     trend_df = get_trend_data()
 
     if trend_df is not None:
-        # 1. CLEANING & PROCESSING
-        # Handle the new 4-column format [Hole, Manager, Score, Round]
+        # Standardize Columns
         trend_df.columns = ["Hole", "Manager", "Score", "Round"]
         trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
-        
-        # Fill missing Round data (from Thursday) with '1', then convert to numeric
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
         
-        # Calculate 'Tournament Hole' (The x-axis that grows to the right)
-        # Round 1 Hole 5 = 5 | Round 2 Hole 5 = 23
+        # Calculate Tournament-Wide Hole (1-72)
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
-    
-        # Sort by the continuous Tournament Hole
         trend_df = trend_df.sort_values("Tournament Hole")
+        
+        # DYNAMIC ZOOM: Forces the Y-axis to hug the actual scores
+        min_y = trend_df["Score"].min() - 2
+        max_y = trend_df["Score"].max() + 2
     
-        # 2. MAIN TREND CHART
-        trend_chart = alt.Chart(trend_df).mark_line(point=True).encode(
-            x=alt.X(
-                'Tournament Hole:Q', 
-                title="Hole Progress (1 - 72)", 
-                # scale domain [1, None] prevents negatives and allows growth to the right
-                scale=alt.Scale(domain=[1, None], nice=False),
-                # axis settings: tickMinStep=1 prevents 16.5 labels; format='d' ensures integers
-                axis=alt.Axis(tickMinStep=1, format='d', grid=True)
-            ),
-            y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True)),
+        # Line Chart
+        trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
+            x=alt.X('Tournament Hole:Q', title="Total Holes Played", scale=alt.Scale(domain=[1, 72])),
+            y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
             color=alt.Color('Manager:N', title="Manager"),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
-        ).properties(height=450).interactive()
+        ).properties(height=500).interactive()
 
-        # 3. ROUND SEPARATOR LINES
-        # Create dashed vertical lines at the end of each round (18.5, 36.5, etc)
-        rule_df = pd.DataFrame({'x': [18.5, 36.5, 54.5]})
-        rules = alt.Chart(rule_df).mark_rule(
-            color='white', 
-            strokeDash=[5,5], 
-            opacity=0.3
-        ).encode(x='x:Q')
+        # Thicker Round Separators and Labels
+        markers = pd.DataFrame({
+            'x': [18.5, 36.5, 54.5],
+            'label': ['Round 2 Start', 'Round 3 Start', 'Round 4 Start']
+        })
 
-        # Combine the line chart and the round rules
-        final_chart = (trend_chart + rules)
+        rules = alt.Chart(markers).mark_rule(color='white', strokeDash=[5,5], opacity=0.5, size=2).encode(x='x:Q')
+        labels = alt.Chart(markers).mark_text(align='left', dx=5, dy=-230, color='white', fontWeight='bold').encode(x='x:Q', text='label:N')
 
-        st.altair_chart(final_chart, use_container_width=True)
+        st.altair_chart(trend_chart + rules + labels, use_container_width=True)
     else:
-        st.info("Waiting for more data points to generate trend lines...")
+        st.info("Trend lines will appear once team data is recorded.")
    
 
     # End of day tracking
