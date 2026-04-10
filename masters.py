@@ -151,6 +151,7 @@ def update_leaderboard():
     print(f"Leaderboard updated at {est_now}")
 
     # End of Day snapshot tracker/saver
+    # --- Corrected End of Day snapshot tracker ---
     est_tz = pytz.timezone("US/Eastern")
     now_est = datetime.datetime.now(pytz.utc).astimezone(est_tz)
     est_today = now_est.strftime("%A").lower()
@@ -158,23 +159,23 @@ def update_leaderboard():
     days_to_track = ["thursday", "friday", "saturday"]
     if est_today in days_to_track:
         try:
-            # 1. Check if only your rostered players are finished
             rostered_names = [p for roster in draft.values() for p in roster]
             rostered_finished = all(stats.get(p, {}).get('thru') == 'F' for p in rostered_names)
             
-            # 2. Fallback: If it's after 9:30 PM EST (it is now 9:44 PM), trigger it anyway
-            is_late_enough = now_est.hour >= 21 and now_est.minute >= 30
+            # Corrected time logic: Trigger if it's 9:30 PM or anytime after 9 PM
+            is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21)
             
             if rostered_finished or is_late_enough:
                 day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
                 
-                # Only write if the tab is truly empty
-                existing_rows = day_sheet.get_all_values()
-                if not existing_rows:
+                # Check if the sheet has data (more robust than just "if not existing_rows")
+                existing_data = day_sheet.get_all_values()
+                if len(existing_data) < 2:  # If it's empty or only has 1 row (like headers)
+                    day_sheet.clear() # Wipe anything stray
                     day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
                     for idx, row in enumerate(final_list, start=1):
                         day_sheet.append_row([idx] + row)
-                    print(f"Thursday snapshot saved.")
+                    print(f"{est_today.title()} snapshot saved.")
         except Exception as e:
             print(f"Snapshot Error: {e}")
             
