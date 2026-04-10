@@ -133,9 +133,6 @@ try:
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
         
-        # --- THE MAGIC FILTER ---
-        # This keeps the data in your sheet but hides Thursday (Round 1) from the chart
-        trend_df = trend_df[trend_df["Round"] >= 2]
         
         # Calculate 'Tournament Hole' (Now starts at 19)
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
@@ -150,7 +147,7 @@ try:
             x=alt.X(
                 'Tournament Hole:Q', 
                 title="Tournament Progress (Friday - Sunday)", 
-                scale=alt.Scale(domain=[19, 72], nice=False), # Starts at 19
+                scale=alt.Scale(domain=[1, 72], nice=False), # Starts at 19
                 axis=alt.Axis(tickMinStep=1, format='d', grid=True)
             ),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
