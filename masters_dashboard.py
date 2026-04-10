@@ -132,7 +132,10 @@ try:
         trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
-        
+
+        #completion filter so no backfilling
+        manager_counts = trend_df.groupby(['Round', 'Hole'])['Manager'].transform('count')
+        trend_df = trend_df[manager_counts == 8]
         
         # Calculate 
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
