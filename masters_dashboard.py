@@ -118,7 +118,7 @@ try:
             t_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
             t_data = t_sheet.get_all_values()
             if len(t_data) > 1:
-                # Update: Expecting 4 columns now: Hole, Manager, Score, Round
+                # 4 column in sheet
                 return pd.DataFrame(t_data[1:], columns=t_data[0])
             return None
         except:
@@ -133,16 +133,16 @@ try:
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
         
-        # Calculate Tournament-Wide Hole (1-72)
+        # Calc tourament wide hole count 1-72 for scale
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
         trend_df = trend_df.sort_values("Tournament Hole")
         
-        # DYNAMIC ZOOM: Forces the Y-axis to hug the actual scores
+        # Force y axis to hug the actual scores so no messy zoom
         min_y = trend_df["Score"].min() - 2
         max_y = trend_df["Score"].max() + 2
         max_progress = trend_df["Tournament Hole"].max()+1
     
-        # Line Chart
+        # Line chart
         trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
             x=alt.X('Tournament Hole:Q', title="Total Holes Played", scale=alt.Scale(domain=[1, max_progress], nice = False)),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
@@ -150,7 +150,7 @@ try:
             tooltip=['Round', 'Hole', 'Manager', 'Score']
         ).properties(height=500).interactive()
 
-        # Thicker Round Separators and Labels
+        # vert lines for separators for round - add labels later
         markers = pd.DataFrame({
             'x': [18.5, 36.5, 54.5],
             'label': ['Round 2 Start', 'Round 3 Start', 'Round 4 Start']
@@ -161,7 +161,7 @@ try:
 
         st.altair_chart(trend_chart + rules + labels, use_container_width=True)
     else:
-        st.info("Trend lines will appear once team data is recorded.")
+        st.info("You messed up you - check connection - probably missing data")
 """
 
     # End of day tracking
