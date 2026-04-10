@@ -158,23 +158,23 @@ def update_leaderboard():
     days_to_track = ["thursday", "friday", "saturday"]
     if est_today in days_to_track:
         try:
-            # 1. Only check if the players actually in your draft are finished
+            # 1. Check if only your rostered players are finished
             rostered_names = [p for roster in draft.values() for p in roster]
             rostered_finished = all(stats.get(p, {}).get('thru') == 'F' for p in rostered_names)
             
-            # 2. Fallback: If it's after 8:30 PM EST, trigger the snapshot anyway
-            is_late_enough = now_est.hour >= 20 and now_est.minute >= 30
+            # 2. Fallback: If it's after 9:30 PM EST (it is now 9:44 PM), trigger it anyway
+            is_late_enough = now_est.hour >= 21 and now_est.minute >= 30
             
             if rostered_finished or is_late_enough:
                 day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
                 
-                # IMPORTANT: Sheet must be COMPLETELY empty for this to trigger
-                existing_data = day_sheet.get_all_values()
-                if not existing_data or len(existing_data) == 0:
+                # Only write if the tab is truly empty
+                existing_rows = day_sheet.get_all_values()
+                if not existing_rows:
                     day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
                     for idx, row in enumerate(final_list, start=1):
                         day_sheet.append_row([idx] + row)
-                    print(f"EOD snapshot saved to {est_today.title()}")
+                    print(f"Thursday snapshot saved.")
         except Exception as e:
             print(f"Snapshot Error: {e}")
             
