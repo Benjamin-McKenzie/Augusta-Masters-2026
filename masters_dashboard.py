@@ -134,20 +134,20 @@ try:
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
         
         
-        # Calculate 'Tournament Hole' (Now starts at 19)
+        # Calculate 
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
         trend_df = trend_df.sort_values("Tournament Hole")
         
-        # DYNAMIC ZOOM: Adjusts to the best/worst scores of the remaining days
-        min_y = trend_df["Score"].min() - 2
-        max_y = trend_df["Score"].max() + 2
+        # min_y = trend_df["Score"].min() - 2
+        #max_y = trend_df["Score"].max() + 2
+        zoom_y_only = alt.selection_interval(bind='scales', encodings=['y'])
     
         # Line chart
         trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
             x=alt.X(
                 'Tournament Hole:Q', 
-                title="Tournament Progress (Friday - Sunday)", 
-                scale=alt.Scale(domain=[1, 72], nice=False), # Starts at 19
+                title="Tournament Hole", 
+                scale=alt.Scale(domain=[-1, 74], nice=False), 
                 axis=alt.Axis(tickMinStep=1, format='d', grid=True)
             ),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
