@@ -138,8 +138,8 @@ try:
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
         trend_df = trend_df.sort_values("Tournament Hole")
         
-        # min_y = trend_df["Score"].min() - 2
-        #max_y = trend_df["Score"].max() + 2
+        min_y = trend_df["Score"].min() - 2
+        max_y = trend_df["Score"].max() + 2
         zoom_y_only = alt.selection_interval(bind='scales', encodings=['y'])
     
         # Line chart
@@ -153,7 +153,7 @@ try:
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
             color=alt.Color('Manager:N', title="Manager"),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
-        ).properties(height=500).interactive()
+        ).properties(height=500).add_params(zoom_y_only)
 
         # vert lines for separators for round - add labels later
         markers = pd.DataFrame({
