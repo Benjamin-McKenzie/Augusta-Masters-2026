@@ -151,31 +151,32 @@ def update_leaderboard():
     print(f"Leaderboard updated at {est_now}")
 
     # End of Day snapshot tracker/saver
-    # 1. Determine the current day in EST
     est_tz = pytz.timezone("US/Eastern")
-    est_today = datetime.datetime.now(pytz.utc).astimezone(est_tz).strftime("%A").lower()
+    now_est = datetime.datetime.now(pytz.utc).astimezone(est_tz)
+    est_today = now_est.strftime("%A").lower()
     
-    # 2. Check if the tournament day is one we want to track
     days_to_track = ["thursday", "friday", "saturday"]
     if est_today in days_to_track:
         try:
-            # 3. Check if EVERYONE in the field has finished (Status 'F')
-            all_finished = all(p_stats.get('thru') == 'F' for p_stats in stats.values())
+            # 1. Only check if the players actually in your draft are finished
+            rostered_names = [p for roster in draft.values() for p in roster]
+            rostered_finished = all(stats.get(p, {}).get('thru') == 'F' for p in rostered_names)
             
-            if all_finished:
-                # Open the specific tab for today 
-                # Capitalize to match tab names: .title()
+            # 2. Fallback: If it's after 8:30 PM EST, trigger the snapshot anyway
+            is_late_enough = now_est.hour >= 20 and now_est.minute >= 30
+            
+            if rostered_finished or is_late_enough:
                 day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
                 
-                # Only write if the tab is empty (prevents constant overwriting)
-                if not day_sheet.get_all_values():
-                    # Write the same final_list data we just put in Sheet1
+                # IMPORTANT: Sheet must be COMPLETELY empty for this to trigger
+                existing_data = day_sheet.get_all_values()
+                if not existing_data or len(existing_data) == 0:
                     day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
                     for idx, row in enumerate(final_list, start=1):
                         day_sheet.append_row([idx] + row)
                     print(f"EOD snapshot saved to {est_today.title()}")
         except Exception as e:
             print(f"Snapshot Error: {e}")
-
+            
 if __name__ == "__main__":
     update_leaderboard()
