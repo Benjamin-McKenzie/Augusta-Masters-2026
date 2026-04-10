@@ -139,10 +139,11 @@ try:
         # DYNAMIC ZOOM: Forces the Y-axis to hug the actual scores
         min_y = trend_df["Score"].min() - 2
         max_y = trend_df["Score"].max() + 2
+        max_progress = trend_df["Tournament Hole"].max()+1
     
         # Line Chart
         trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
-            x=alt.X('Tournament Hole:Q', title="Total Holes Played", scale=alt.Scale(domain=[1, 72])),
+            x=alt.X('Tournament Hole:Q', title="Total Holes Played", scale=alt.Scale(domain=[1, max_progress], nice = False)),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
             color=alt.Color('Manager:N', title="Manager"),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
