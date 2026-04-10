@@ -112,7 +112,7 @@ def update_leaderboard():
         for manager, roster in draft.items():
             roster_holes = [hole_map.get(p, 0) for p in roster]
             # The team "completes" a hole only when the last player on the roster finishes it
-            team_hole = min(roster_holes)
+            team_hole = max(roster_holes)
             
             if team_hole > 0:
                 # Use yesterday_scores as the baseline for players who haven't teed off yet today
