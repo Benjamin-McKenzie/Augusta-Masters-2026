@@ -28,29 +28,37 @@ def get_masters_scores():
         for row in table.find_all('tr')[1:]:
             cols = row.find_all('td')
             # Using your original working index check
-            if len(cols) < 4: continue 
+            if len(cols) < 6: continue 
             
             # REVERTED TO YOUR WORKING INDICES: 2 for Name, 3 for Score
-            name = cols[2].text.strip().replace('(a)', '').strip()
+            name_cell = cols[2]
+            name_link = name_cell.find('a')
+            name = name_link.strip() if name_link else name_cell.get_text(strip = True)
+            name = name.replace('(a)', '').strip()
+        
             raw_score = cols[3].text.strip().upper()
-            
-            # THRU is at Index 5 if Name is 2 and Score is 3
-            thru = cols[5].text.strip() if len(cols) > 5 else "N/A"
-            if not thru or thru == "--": thru = "Pre"
-            
-            # Score Logic
-            if "CUT" in raw_score: 
+             # THRU is at Index 5 if Name is 2 and Score is 3
+            thru = cols[5].text.strip() if len(cols) > 5 else ""
+
+            # If the Score column contains a tee time (e.g., "10:30 AM")
+            if ":" in raw_score and ("AM" in raw_score or "PM" in raw_score):
+                thru = raw_score # Move tee time to thru label
+                score = 0
+            elif "CUT" in raw_score: 
                 score = 80
-            elif raw_score in ["E", "PAR", "EVEN"]:
+            elif raw_score in ["E", "PAR", "EVEN", "", "-", "--"]:
                 score = 0
             else:
                 try:
-                    # Standardize hyphens so int() works for negative scores
+                    # Handle different hyphen characters for negative scores
                     clean_score = raw_score.replace('+', '').replace('−', '-').replace('–', '-')
                     score = int(clean_score)
                 except:
-                    # Fallback for players who haven't teed off yet
                     score = 0 
+            
+            # Final cleanup for 'thru'
+            if not thru or thru == "--": 
+                thru = "Pre"
             
             player_data[name] = {"score": score, "thru": thru}
             
@@ -75,7 +83,6 @@ def update_leaderboard():
     if not stats: return
 
     # --- 1. IMPROVED PERSISTENCE LOGIC ---
-    # First, try to get scores from Sheet1
     previous_standings = {}
     try:
         existing_rows = sheet.get_all_values()
@@ -84,43 +91,26 @@ def update_leaderboard():
                 parts = row[3].split(" | ")
                 for part in parts:
                     p_name = part.split(":")[0].strip()
-                    p_score = int(part.split(":")[1].split("(")[0].strip())
-                    previous_standings[p_name] = p_score
+                    score_str = part.split(":")[1].split("(")[0].strip()
+                    previous_standings[p_name] = int(score_str)
     except:
         pass
 
-    # FALLBACK: If Sheet1 was empty/zeros, pull from the Thursday tab
+    # Fallback to Thursday tab if Sheet1 is empty or reset
     if not previous_standings or all(v == 0 for v in previous_standings.values()):
         try:
             thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
             thurs_data = thurs_sheet.get_all_values()
-            for row in thurs_data[1:]: # Skip "Rank, Name..." header
+            for row in thurs_data[1:]:
                 parts = row[3].split(" | ")
                 for part in parts:
                     p_name = part.split(":")[0].strip()
-                    p_score = int(part.split(":")[1].split("(")[0].strip())
-                    previous_standings[p_name] = p_score
+                    score_str = part.split(":")[1].split("(")[0].strip()
+                    previous_standings[p_name] = int(score_str)
         except:
-            # Absolute fallback to 0
             previous_standings = {p: 0 for roster in draft.values() for p in roster}
 
-    # --- 2. HOLE MAPPING & TRENDS (Unchanged) ---
-    hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
-                for p, d in stats.items()}
-    
-    try:
-        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
-        existing_trend = trend_sheet.get_all_values()
-        for manager, roster in draft.items():
-            team_hole = min([hole_map.get(p, 0) for p in roster])
-            if team_hole > 0:
-                team_score = sum([stats.get(p, {"score": previous_standings.get(p, 0)})["score"] for p in roster])
-                if not any(row[0] == str(team_hole) and row[1] == manager for row in existing_trend):
-                    trend_sheet.append_row([team_hole, manager, team_score])
-    except:
-        pass
-
-    # --- 3. REVERT TO TEE TIMES & UPDATE LIVE STANDINGS ---
+    # --- 2. UPDATE LIVE STANDINGS ---
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
     sheet.append_row([f"Last Updated: {est_now} EST"])
@@ -131,14 +121,19 @@ def update_leaderboard():
         total_team_score = 0
         breakdown_parts = []
         for p in roster:
-            p_data = stats.get(p)
+            # Flexible Name Matching: matches roster name with potentially longer scraped names
+            p_data = None
+            for scraped_name in stats:
+                if p in scraped_name or scraped_name in p:
+                    p_data = stats[scraped_name]
+                    break
             
-            # If the player is on the course or finished, use live score
+            # Logic: Use live scores for active players, fallback to Thursday for others
             if p_data and (p_data["thru"].isdigit() or p_data["thru"] == "F"):
                 s = p_data["score"]
                 t_label = f"Thru {p_data['thru']}" if p_data['thru'].isdigit() else "F"
             else:
-                # REVERTED: Use the actual scraped value (tee time) instead of "Yet to Tee Off"
+                # Use yesterday's score + today's tee time label
                 s = previous_standings.get(p, 0)
                 t_label = p_data["thru"] if p_data else "N/A"
             
