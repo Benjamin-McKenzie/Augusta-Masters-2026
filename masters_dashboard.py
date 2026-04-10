@@ -127,24 +127,32 @@ try:
     trend_df = get_trend_data()
 
     if trend_df is not None:
-        # Standardize Columns
+        # 1. CLEANING & PROCESSING
         trend_df.columns = ["Hole", "Manager", "Score", "Round"]
         trend_df["Hole"] = pd.to_numeric(trend_df["Hole"])
         trend_df["Score"] = pd.to_numeric(trend_df["Score"])
         trend_df["Round"] = pd.to_numeric(trend_df["Round"].fillna(1))
         
-        # Calc tourament wide hole count 1-72 for scale
+        # --- THE MAGIC FILTER ---
+        # This keeps the data in your sheet but hides Thursday (Round 1) from the chart
+        trend_df = trend_df[trend_df["Round"] >= 2]
+        
+        # Calculate 'Tournament Hole' (Now starts at 19)
         trend_df["Tournament Hole"] = (trend_df["Round"] - 1) * 18 + trend_df["Hole"]
         trend_df = trend_df.sort_values("Tournament Hole")
         
-        # Force y axis to hug the actual scores so no messy zoom
+        # DYNAMIC ZOOM: Adjusts to the best/worst scores of the remaining days
         min_y = trend_df["Score"].min() - 2
         max_y = trend_df["Score"].max() + 2
-        max_progress = trend_df["Tournament Hole"].max()+1
     
         # Line chart
         trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
-            x=alt.X('Tournament Hole:Q', title="Total Holes Played", scale=alt.Scale(domain=[1, max_progress], nice = False)),
+            x=alt.X(
+                'Tournament Hole:Q', 
+                title="Tournament Progress (Friday - Sunday)", 
+                scale=alt.Scale(domain=[19, 72], nice=False), # Starts at 19
+                axis=alt.Axis(tickMinStep=1, format='d', grid=True)
+            ),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
             color=alt.Color('Manager:N', title="Manager"),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
