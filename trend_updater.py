@@ -42,12 +42,7 @@ def fetch_data():
         return None
 
 # --- 4. CALCULATION LOGIC ---
-def get_thru_int(thru_val):
-    if thru_val == "F": return 18
-    if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
-    return int(thru_val)
-
-# *** CHANGE 1: THE HOLE 10 FIX ***
+# --- 4. CALCULATION LOGIC ---
 def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, all_players_json):
     total_to_par = 0
     roster = ROSTERS[manager_name]
@@ -56,21 +51,23 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # Add prior rounds (using verified round-end stats)
-        for r in range(1, round_num):
-            total_to_par += p_obj[f"round{r}"]['fantasy']
+        # 1. Add R1 and R2 final scores
+        total_to_par += p_obj['round1']['fantasy']
+        total_to_par += p_obj['round2']['fantasy']
             
-        # Add current round (summing the specific holes played today)
-        r_scores = p_obj[f"round{round_num}"]['scores']
+        # 2. Add penalties for completed rounds if player was CUT
+        is_cut = p_obj.get('pos') == 'CUT'
+        if is_cut:
+            if round_num >= 3: total_to_par += 8 # Sat Penalty
+            if round_num == 4: total_to_par += 8 # Sun Penalty
         
-        # Find every hole where the player actually has a score (not None)
-        played_indices = [i for i, s in enumerate(r_scores) if s is not None]
-        
-        # Take the first X holes they played today (even if they started on 10)
-        relevant_indices = played_indices[:team_progress_hole]
-        
-        for idx in relevant_indices:
-            total_to_par += (r_scores[idx] - COURSE_PARS[idx])
+        # 3. Add current round live progress (only for active players)
+        if not is_cut and round_num >= 3:
+            r_scores = p_obj[f"round{round_num}"]['scores']
+            played_indices = [i for i, s in enumerate(r_scores) if s is not None]
+            relevant_indices = played_indices[:team_progress_hole]
+            for idx in relevant_indices:
+                total_to_par += (r_scores[idx] - COURSE_PARS[idx])
             
     return int(total_to_par)
 
@@ -102,7 +99,12 @@ def main():
         thru_values = []
         for p_name in ROSTERS[manager]:
             p_obj = next((p for p in all_players if p['full_name'] == p_name), None)
-            thru_values.append(get_thru_int(p_obj['thru']) if p_obj else 0)
+            thru = get_thru_int(p_obj['thru']) if p_obj else 0
+            
+            # THE CUT FIX: If player is CUT, treat them as Thru 18 for Saturday/Sunday
+            if current_round >= 3 and p_obj and p_obj.get('pos') == 'CUT':
+                thru = 18
+            thru_values.append(thru)
         
         min_hole = min(thru_values)
         
