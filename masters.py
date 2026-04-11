@@ -38,7 +38,6 @@ def get_masters_scores():
             cols = row.find_all('td')
             if len(cols) < max(name_idx, score_idx, thru_idx): continue 
             
-            # Use <a> tag to get clean name, ignoring flags and icons
             name_link = cols[name_idx].find('a')
             if not name_link: continue
             name = name_link.get_text(strip=True).replace('(a)', '').strip()
@@ -47,15 +46,12 @@ def get_masters_scores():
             thru = cols[thru_idx].get_text(strip=True)
             if not thru or thru == "--": thru = "Pre"
             
-            # Score Logic
             if "CUT" in raw_score:
-                # If they missed the cut, calculate to-par from the 'TOT' column
-                # Augusta Par for 2 rounds is 144
                 try:
                     total_strokes = int(cols[tot_idx].get_text(strip=True))
                     score = total_strokes - 144 
                 except:
-                    score = 20 # High fallback if math fails
+                    score = 20 
             elif raw_score in ["E", "PAR", "EVEN", "-", ""]:
                 score = 0
             else:
@@ -87,78 +83,55 @@ def update_leaderboard():
     stats = get_masters_scores()
     if not stats: return
 
+    # --- 0. TIME LOGIC ---
+    now_est = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern"))
+    est_today = now_est.strftime("%A").lower()
+    # Thursday=1, Friday=2, etc.
+    day_map = {"thursday": 1, "friday": 2, "saturday": 3, "sunday": 4}
+    curr_round = day_map.get(est_today, 1)
 
     # --- 1. PERSISTENCE LOGIC: Get Yesterday's Baseline ---
     yesterday_scores = {}
     try:
-        # Map the current day to the sheet we need for the baseline
-        baseline_map = {
-            "friday": "Thursday",
-            "saturday": "Friday",
-            "sunday": "Saturday"
-        }
+        baseline_map = {"friday": "Thursday", "saturday": "Friday", "sunday": "Saturday"}
         target_sheet_name = baseline_map.get(est_today, "Thursday")
         
         baseline_sheet = client.open("Augusta_Masters_2026").worksheet(target_sheet_name)
         baseline_data = baseline_sheet.get_all_values()
         
-        for row in baseline_data[1:]: # Skip header
-            # Parse the 'Roster Breakdown' column (usually index 3)
+        for row in baseline_data[1:]: 
             roster_items = row[3].split(" | ")
             for item in roster_items:
-                # Format is "Player Name: Score (Thru X)"
                 p_name = item.split(":")[0].strip()
                 p_score_str = item.split(":")[1].split("(")[0].strip()
                 yesterday_scores[p_name] = int(p_score_str)
     except Exception as e:
         print(f"Persistence Error: {e}")
 
-    # --- 2. TREND DATA LOGIC ---
-    # Keep this! It translates 'Thru' status into a number your chart can understand.
+    # --- 2. TREND DATA LOGIC (REPLACED BY trend_updater.py) ---
+    # Commented out to avoid duplication with your separate JSON-based updater.
+    """
     hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
                 for p, d in stats.items()}
-
     try:
         trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
         existing_rows = trend_sheet.get_all_values()
-        
-        # Calculate Current Round (Thursday=1, Friday=2, etc.)
-        now_est = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern"))
-        day_map = {"thursday": 1, "friday": 2, "saturday": 3, "sunday": 4}
-        curr_round = day_map.get(now_est.strftime("%A").lower(), 1)
-
         for manager, roster in draft.items():
             roster_holes = [hole_map.get(p, 0) for p in roster]
-            # The team "completes" a hole only when the last player on the roster finishes it
             team_hole = max(roster_holes)
-            
             if team_hole > 0:
-                # Use yesterday_scores as the baseline for players who haven't teed off yet today
                 team_score = sum([stats.get(p, {"score": yesterday_scores.get(p, 0)})["score"] for p in roster])
-                
-                # Check for duplicate: Match Hole (Col A), Manager (Col B), and Round (Col D)
-                # This prevents Thursday's data from blocking Friday's updates
-                is_duplicate = any(
-                    len(row) >= 4 and 
-                    row[0] == str(team_hole) and 
-                    row[1] == manager and 
-                    row[3] == str(curr_round) 
-                    for row in existing_rows
-                )
-                
+                is_duplicate = any(len(row) >= 4 and row[0] == str(team_hole) and row[1] == manager and row[3] == str(curr_round) for row in existing_rows)
                 if not is_duplicate:
-                    # Records: [Hole, Manager, Score, Round]
                     trend_sheet.append_row([team_hole, manager, team_score, curr_round])
-                    print(f"Recorded R{curr_round} Hole {team_hole} for {manager}")
-
     except Exception as e:
         print(f"Trend Error: {e}")
+    """
 
     # --- 3. OFFICIAL STANDINGS UPDATE ---
-    # --- 3. OFFICIAL STANDINGS UPDATE ---
     sheet.clear()
-    est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
-    sheet.append_row([f"Last Updated: {est_now} EST"])
+    est_now_str = now_est.strftime("%m/%d/%Y %I:%M %p")
+    sheet.append_row([f"Last Updated: {est_now_str} EST"])
     sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
 
     final_list = []
@@ -167,51 +140,38 @@ def update_leaderboard():
         breakdown_parts = []
         for p in roster:
             p_data = stats.get(p)
-            
-            # THE FIX: If the player exists in the live scraper, ALWAYS use their live score.
-            # We only fallback to yesterday if the player is missing from the leaderboard entirely.
             if p_data:
                 s = p_data["score"]
                 t_label = p_data["thru"]
+                # Apply Cut Penalty (+8 per round starting Saturday)
+                if "CUT" in t_label.upper():
+                    if curr_round == 3: s += 8
+                    elif curr_round == 4: s += 16
             else:
                 s = yesterday_scores.get(p, 0)
                 t_label = "N/A"
-            
             total_team_score += s
             breakdown_parts.append(f"{p}: {s} ({t_label})")
-        
         final_list.append([manager, total_team_score, " | ".join(breakdown_parts)])
 
-    # Sort and write
     final_list.sort(key=lambda x: x[1])
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
-    # End of Day snapshot tracker/saver
-    # --- Corrected End of Day snapshot tracker ---
-    est_tz = pytz.timezone("US/Eastern")
-    now_est = datetime.datetime.now(pytz.utc).astimezone(est_tz)
-    est_today = now_est.strftime("%A").lower()
-    
+
+    # --- 4. END OF DAY SNAPSHOT ---
     days_to_track = ["thursday", "friday", "saturday"]
-    if est_today in days_to_track:
+    is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21)
+    
+    if est_today in days_to_track and is_late_enough:
         try:
-            rostered_names = [p for roster in draft.values() for p in roster]
-            rostered_finished = is_late_enough
-            
-            # Corrected time logic: Trigger if it's 9:30 PM or anytime after 9 PM
-            is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21)
-            
-            if rostered_finished or is_late_enough:
-                day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
-                
-                # Check if the sheet has data (more robust than just "if not existing_rows")
-                existing_data = day_sheet.get_all_values()
-                if len(existing_data) < 2:  # If it's empty or only has 1 row (like headers)
-                    day_sheet.clear() # Wipe anything stray
-                    day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
-                    for idx, row in enumerate(final_list, start=1):
-                        day_sheet.append_row([idx] + row)
-                    print(f"{est_today.title()} snapshot saved.")
+            day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
+            existing_data = day_sheet.get_all_values()
+            if len(existing_data) < 2:
+                day_sheet.clear()
+                day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
+                for idx, row in enumerate(final_list, start=1):
+                    day_sheet.append_row([idx] + row)
+                print(f"{est_today.title()} snapshot saved.")
         except Exception as e:
             print(f"Snapshot Error: {e}")
             
