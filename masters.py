@@ -89,17 +89,27 @@ def update_leaderboard():
 
 
     # --- 1. PERSISTENCE LOGIC: Get Yesterday's Baseline ---
-    # Keep this part exactly as you have it to handle players who haven't started R3 yet tomorrow
     yesterday_scores = {}
     try:
-        thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
-        thurs_data = thurs_sheet.get_all_values()
-        for row in thurs_data[1:]: 
+        # Map the current day to the sheet we need for the baseline
+        baseline_map = {
+            "friday": "Thursday",
+            "saturday": "Friday",
+            "sunday": "Saturday"
+        }
+        target_sheet_name = baseline_map.get(est_today, "Thursday")
+        
+        baseline_sheet = client.open("Augusta_Masters_2026").worksheet(target_sheet_name)
+        baseline_data = baseline_sheet.get_all_values()
+        
+        for row in baseline_data[1:]: # Skip header
+            # Parse the 'Roster Breakdown' column (usually index 3)
             roster_items = row[3].split(" | ")
             for item in roster_items:
+                # Format is "Player Name: Score (Thru X)"
                 p_name = item.split(":")[0].strip()
-                p_score = int(item.split(":")[1].split("(")[0].strip())
-                yesterday_scores[p_name] = p_score
+                p_score_str = item.split(":")[1].split("(")[0].strip()
+                yesterday_scores[p_name] = int(p_score_str)
     except Exception as e:
         print(f"Persistence Error: {e}")
 
@@ -186,7 +196,7 @@ def update_leaderboard():
     if est_today in days_to_track:
         try:
             rostered_names = [p for roster in draft.values() for p in roster]
-            rostered_finished = all(stats.get(p, {}).get('thru') == 'F' for p in rostered_names)
+            rostered_finished = is_late_enough
             
             # Corrected time logic: Trigger if it's 9:30 PM or anytime after 9 PM
             is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21)
