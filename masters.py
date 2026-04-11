@@ -25,7 +25,6 @@ def get_masters_scores():
         soup = BeautifulSoup(response.text, 'html.parser')
         table = soup.find('table', {'class': 'Table'})
         
-        # Dynamically find column indices from the header
         headers_row = table.find('tr', {'class': 'Table__TR'})
         header_cols = [th.get_text(strip=True).upper() for th in headers_row.find_all('th')]
         
@@ -49,7 +48,7 @@ def get_masters_scores():
             if "CUT" in raw_score:
                 try:
                     total_strokes = int(cols[tot_idx].get_text(strip=True))
-                    score = total_strokes - 144 
+                    score = total_strokes - 144 # Masters par for 36 holes
                 except:
                     score = 20 
             elif raw_score in ["E", "PAR", "EVEN", "-", ""]:
@@ -78,7 +77,7 @@ def update_leaderboard():
         "AF": ["Cameron Young", "Justin Rose", "Corey Conners", "Adam Scott"],
         "Jimbo": ["Rory McIlroy", "Robert MacIntyre", "Brooks Koepka", "Russell Henley"],
         "Zach": ["Tommy Fleetwood", "Matt Fitzpatrick", "Viktor Hovland", "Justin Thomas"],
-    }
+    } #
     
     stats = get_masters_scores()
     if not stats: return
@@ -86,7 +85,6 @@ def update_leaderboard():
     # --- 0. TIME LOGIC ---
     now_est = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern"))
     est_today = now_est.strftime("%A").lower()
-    # Thursday=1, Friday=2, etc.
     day_map = {"thursday": 1, "friday": 2, "saturday": 3, "sunday": 4}
     curr_round = day_map.get(est_today, 1)
 
@@ -95,10 +93,8 @@ def update_leaderboard():
     try:
         baseline_map = {"friday": "Thursday", "saturday": "Friday", "sunday": "Saturday"}
         target_sheet_name = baseline_map.get(est_today, "Thursday")
-        
         baseline_sheet = client.open("Augusta_Masters_2026").worksheet(target_sheet_name)
         baseline_data = baseline_sheet.get_all_values()
-        
         for row in baseline_data[1:]: 
             roster_items = row[3].split(" | ")
             for item in roster_items:
@@ -109,23 +105,9 @@ def update_leaderboard():
         print(f"Persistence Error: {e}")
 
     # --- 2. TREND DATA LOGIC (REPLACED BY trend_updater.py) ---
-    # Commented out to avoid duplication with your separate JSON-based updater.
+    # Logic remains commented out to avoid conflicting with trend_updater.py logs
     """
-    hole_map = {p: (int(d["thru"]) if d["thru"].isdigit() else (18 if d["thru"] == "F" else 0)) 
-                for p, d in stats.items()}
-    try:
-        trend_sheet = client.open("Augusta_Masters_2026").worksheet("TrendData")
-        existing_rows = trend_sheet.get_all_values()
-        for manager, roster in draft.items():
-            roster_holes = [hole_map.get(p, 0) for p in roster]
-            team_hole = max(roster_holes)
-            if team_hole > 0:
-                team_score = sum([stats.get(p, {"score": yesterday_scores.get(p, 0)})["score"] for p in roster])
-                is_duplicate = any(len(row) >= 4 and row[0] == str(team_hole) and row[1] == manager and row[3] == str(curr_round) for row in existing_rows)
-                if not is_duplicate:
-                    trend_sheet.append_row([team_hole, manager, team_score, curr_round])
-    except Exception as e:
-        print(f"Trend Error: {e}")
+    # ... redundant logic removed ...
     """
 
     # --- 3. OFFICIAL STANDINGS UPDATE ---
@@ -143,7 +125,7 @@ def update_leaderboard():
             if p_data:
                 s = p_data["score"]
                 t_label = p_data["thru"]
-                # Apply Cut Penalty (+8 per round starting Saturday)
+                # Apply +8 per round penalty for Saturday/Sunday
                 if "CUT" in t_label.upper():
                     if curr_round == 3: s += 8
                     elif curr_round == 4: s += 16
@@ -160,13 +142,12 @@ def update_leaderboard():
 
     # --- 4. END OF DAY SNAPSHOT ---
     days_to_track = ["thursday", "friday", "saturday"]
-    is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21)
+    is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21) # 9:30 PM EST
     
     if est_today in days_to_track and is_late_enough:
         try:
             day_sheet = client.open("Augusta_Masters_2026").worksheet(est_today.title())
-            existing_data = day_sheet.get_all_values()
-            if len(existing_data) < 2:
+            if len(day_sheet.get_all_values()) < 2:
                 day_sheet.clear()
                 day_sheet.append_row(["Rank", "Name", "Total Score", "Roster Breakdown"])
                 for idx, row in enumerate(final_list, start=1):
