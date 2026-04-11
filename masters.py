@@ -104,12 +104,6 @@ def update_leaderboard():
     except Exception as e:
         print(f"Persistence Error: {e}")
 
-    # --- 2. TREND DATA LOGIC (REPLACED BY trend_updater.py) ---
-    # Logic remains commented out to avoid conflicting with trend_updater.py logs
-    """
-    # ... redundant logic removed ...
-    """
-
     # --- 3. OFFICIAL STANDINGS UPDATE ---
     sheet.clear()
     est_now_str = now_est.strftime("%m/%d/%Y %I:%M %p")
@@ -124,7 +118,13 @@ def update_leaderboard():
             p_data = stats.get(p)
             if p_data:
                 s = p_data["score"]
-                t_label = p_data["thru"]
+                raw_thru = p_data["thru"]
+                
+                # FIX: Prepend "Thru " if the value is a numeric hole number
+                if raw_thru.isdigit():
+                    t_label = f"Thru {raw_thru}"
+                else:
+                    t_label = raw_thru # Handles "F", "CUT", "Pre", or Tee Times
                 # Apply +8 per round penalty for Saturday/Sunday
                 if "CUT" in t_label.upper():
                     if curr_round == 3: s += 8
