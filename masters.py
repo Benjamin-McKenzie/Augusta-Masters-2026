@@ -32,6 +32,7 @@ def get_masters_scores():
         name_idx = header_cols.index('PLAYER') if 'PLAYER' in header_cols else 2
         score_idx = header_cols.index('SCORE') if 'SCORE' in header_cols else 3
         thru_idx = header_cols.index('THRU') if 'THRU' in header_cols else 5
+        tot_idx = header_cols.index('TOT') if 'TOT' in header_cols else -1
 
         for row in table.find_all('tr')[1:]:
             cols = row.find_all('td')
@@ -47,8 +48,14 @@ def get_masters_scores():
             if not thru or thru == "--": thru = "Pre"
             
             # Score Logic
-            if "CUT" in raw_score: 
-                score = 80
+            if "CUT" in raw_score:
+                # If they missed the cut, calculate to-par from the 'TOT' column
+                # Augusta Par for 2 rounds is 144
+                try:
+                    total_strokes = int(cols[tot_idx].get_text(strip=True))
+                    score = total_strokes - 144 
+                except:
+                    score = 20 # High fallback if math fails
             elif raw_score in ["E", "PAR", "EVEN", "-", ""]:
                 score = 0
             else:
@@ -80,13 +87,14 @@ def update_leaderboard():
     stats = get_masters_scores()
     if not stats: return
 
+
     # --- 1. PERSISTENCE LOGIC: Get Yesterday's Baseline ---
+    # Keep this part exactly as you have it to handle players who haven't started R3 yet tomorrow
     yesterday_scores = {}
     try:
         thurs_sheet = client.open("Augusta_Masters_2026").worksheet("Thursday")
         thurs_data = thurs_sheet.get_all_values()
-        # Parse the Roster Breakdown strings from Thursday's final results
-        for row in thurs_data[1:]: # Skip header
+        for row in thurs_data[1:]: 
             roster_items = row[3].split(" | ")
             for item in roster_items:
                 p_name = item.split(":")[0].strip()
@@ -137,6 +145,7 @@ def update_leaderboard():
         print(f"Trend Error: {e}")
 
     # --- 3. OFFICIAL STANDINGS UPDATE ---
+    # --- 3. OFFICIAL STANDINGS UPDATE ---
     sheet.clear()
     est_now = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern")).strftime("%m/%d/%Y %I:%M %p")
     sheet.append_row([f"Last Updated: {est_now} EST"])
@@ -149,20 +158,21 @@ def update_leaderboard():
         for p in roster:
             p_data = stats.get(p)
             
-            # If they have a numeric hole number or 'F', use the live tournament total
-            if p_data and (p_data["thru"].isdigit() or p_data["thru"] == "F"):
+            # THE FIX: If the player exists in the live scraper, ALWAYS use their live score.
+            # We only fallback to yesterday if the player is missing from the leaderboard entirely.
+            if p_data:
                 s = p_data["score"]
-                t_label = f"Thru {p_data['thru']}" if p_data['thru'].isdigit() else "F"
+                t_label = p_data["thru"]
             else:
-                # Fallback to Thursday's score + show the Tee Time (e.g. 12:32 PM)
                 s = yesterday_scores.get(p, 0)
-                t_label = p_data["thru"] if p_data else "N/A"
+                t_label = "N/A"
             
             total_team_score += s
             breakdown_parts.append(f"{p}: {s} ({t_label})")
         
         final_list.append([manager, total_team_score, " | ".join(breakdown_parts)])
 
+    # Sort and write
     final_list.sort(key=lambda x: x[1])
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
