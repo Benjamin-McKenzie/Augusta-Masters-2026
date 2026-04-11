@@ -18,9 +18,9 @@ ROSTERS = {
     "AF": ["Cameron Young", "Justin Rose", "Corey Conners", "Adam Scott"],
     "Jimbo": ["Rory McIlroy", "Robert MacIntyre", "Brooks Koepka", "Russell Henley"],
     "Zach": ["Tommy Fleetwood", "Matt Fitzpatrick", "Viktor Hovland", "Justin Thomas"]
-}
+} #
 
-COURSE_PARS = [4,5,4,3,4,3,4,5,4,4,4,3,5,4,5,3,4,4]
+COURSE_PARS = [4,5,4,3,4,3,4,5,4,4,4,3,5,4,5,3,4,4] #
 
 # --- 2. AUTHENTICATION ---
 def get_worksheet():
@@ -30,7 +30,13 @@ def get_worksheet():
     client = gspread.authorize(creds)
     return client.open(SHEET_NAME).worksheet(WORKSHEET_NAME)
 
-# --- 3. DATA FETCHING ---
+# --- 3. HELPER FUNCTIONS ---
+def get_thru_int(thru_val):
+    """Converts tournament status to numeric hole integer."""
+    if thru_val == "F": return 18
+    if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
+    return int(thru_val)
+
 def fetch_data():
     headers = {'User-Agent': 'Mozilla/5.0'}
     try:
@@ -41,12 +47,6 @@ def fetch_data():
         print(f"Error fetching JSON: {e}")
         return None
 
-# --- 4. CALCULATION LOGIC ---
-def get_thru_int(thru_val):
-    if thru_val == "F": return 18
-    if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
-    return int(thru_val)
-
 def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, all_players_json):
     total_to_par = 0
     roster = ROSTERS[manager_name]
@@ -55,18 +55,18 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # 1. Add final to-par scores from all PREVIOUS rounds
-        for r in range(1, round_num):
-            total_to_par += p_obj[f"round{r}"]['fantasy']
+        # 1. Add final scores for Round 1 and Round 2
+        total_to_par += p_obj['round1']['fantasy']
+        total_to_par += p_obj['round2']['fantasy']
             
-        # 2. Add penalties for players who missed the CUT
+        # 2. Add penalties for CUT players (+8 per weekend round)
         is_cut = p_obj.get('pos') == 'CUT'
         if is_cut:
-            if round_num >= 3: total_to_par += 8 # Saturday Penalty
-            if round_num == 4: total_to_par += 8 # Sunday Penalty
+            if round_num >= 3: total_to_par += 8 # Saturday
+            if round_num == 4: total_to_par += 8 # Sunday
         
-        # 3. Add current round progress for ACTIVE players
-        if not is_cut:
+        # 3. Add live weekend progress for players who made the cut
+        if not is_cut and round_num >= 3:
             r_scores = p_obj[f"round{round_num}"]['scores']
             played_indices = [i for i, s in enumerate(r_scores) if s is not None]
             relevant_indices = played_indices[:team_progress_hole]
@@ -75,7 +75,7 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
             
     return int(total_to_par)
 
-# --- 5. MAIN EXECUTION ---
+# --- 4. MAIN EXECUTION ---
 def main():
     print("Starting Trend Update...")
     ws = get_worksheet()
@@ -83,6 +83,7 @@ def main():
     if not data: return
     
     all_players = data['data']['player']
+    # Detect the highest active round for correct data mapping
     if all_players[0]['round4']['roundStatus'] != 'Pre': current_round = 4
     elif all_players[0]['round3']['roundStatus'] != 'Pre': current_round = 3
     elif all_players[0]['round2']['roundStatus'] != 'Pre': current_round = 2
@@ -99,7 +100,7 @@ def main():
             p_obj = next((p for p in all_players if p['full_name'] == p_name), None)
             thru = get_thru_int(p_obj['thru']) if p_obj else 0
             
-            # Weekend Fix: Cut players are treated as 'Finished' (18) for Saturday/Sunday
+            # Weekend Fix: Cut players are treated as 'Finished' (18) so team line moves
             if current_round >= 3 and p_obj and p_obj.get('pos') == 'CUT':
                 thru = 18
             thru_values.append(thru)
