@@ -42,7 +42,11 @@ def fetch_data():
         return None
 
 # --- 4. CALCULATION LOGIC ---
-# --- 4. CALCULATION LOGIC ---
+def get_thru_int(thru_val):
+    if thru_val == "F": return 18
+    if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
+    return int(thru_val)
+
 def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, all_players_json):
     total_to_par = 0
     roster = ROSTERS[manager_name]
@@ -51,18 +55,18 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # 1. Add R1 and R2 final scores
-        total_to_par += p_obj['round1']['fantasy']
-        total_to_par += p_obj['round2']['fantasy']
+        # 1. Add final to-par scores from all PREVIOUS rounds
+        for r in range(1, round_num):
+            total_to_par += p_obj[f"round{r}"]['fantasy']
             
-        # 2. Add penalties for completed rounds if player was CUT
+        # 2. Add penalties for players who missed the CUT
         is_cut = p_obj.get('pos') == 'CUT'
         if is_cut:
-            if round_num >= 3: total_to_par += 8 # Sat Penalty
-            if round_num == 4: total_to_par += 8 # Sun Penalty
+            if round_num >= 3: total_to_par += 8 # Saturday Penalty
+            if round_num == 4: total_to_par += 8 # Sunday Penalty
         
-        # 3. Add current round live progress (only for active players)
-        if not is_cut and round_num >= 3:
+        # 3. Add current round progress for ACTIVE players
+        if not is_cut:
             r_scores = p_obj[f"round{round_num}"]['scores']
             played_indices = [i for i, s in enumerate(r_scores) if s is not None]
             relevant_indices = played_indices[:team_progress_hole]
@@ -76,23 +80,17 @@ def main():
     print("Starting Trend Update...")
     ws = get_worksheet()
     data = fetch_data()
-    
     if not data: return
     
     all_players = data['data']['player']
-    
-    # *** CHANGE 2: SMART ROUND DETECTION ***
-    # This ignores the header and checks what players are actually doing
     if all_players[0]['round4']['roundStatus'] != 'Pre': current_round = 4
     elif all_players[0]['round3']['roundStatus'] != 'Pre': current_round = 3
     elif all_players[0]['round2']['roundStatus'] != 'Pre': current_round = 2
     else: current_round = 1
     
     print(f"Detected Active Round: {current_round}")
-    
     existing_rows = ws.get_all_values()[1:]
     seen = {f"{r[3]}-{r[0]}-{r[1]}" for r in existing_rows}
-    
     new_data_points = []
 
     for manager in ROSTERS.keys():
@@ -101,13 +99,12 @@ def main():
             p_obj = next((p for p in all_players if p['full_name'] == p_name), None)
             thru = get_thru_int(p_obj['thru']) if p_obj else 0
             
-            # THE CUT FIX: If player is CUT, treat them as Thru 18 for Saturday/Sunday
+            # Weekend Fix: Cut players are treated as 'Finished' (18) for Saturday/Sunday
             if current_round >= 3 and p_obj and p_obj.get('pos') == 'CUT':
                 thru = 18
             thru_values.append(thru)
         
         min_hole = min(thru_values)
-        
         for h in range(1, min_hole + 1):
             key = f"{current_round}-{h}-{manager}"
             if key not in seen:
