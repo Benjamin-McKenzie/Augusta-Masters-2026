@@ -2,6 +2,8 @@ import requests
 import json
 import os
 import gspread
+import pytz  # Added for time logic
+import datetime  # Added for time logic
 from google.oauth2.service_account import Credentials
 
 # --- 1. CONFIGURATION ---
@@ -18,9 +20,9 @@ ROSTERS = {
     "AF": ["Cameron Young", "Justin Rose", "Corey Conners", "Adam Scott"],
     "Jimbo": ["Rory McIlroy", "Robert MacIntyre", "Brooks Koepka", "Russell Henley"],
     "Zach": ["Tommy Fleetwood", "Matt Fitzpatrick", "Viktor Hovland", "Justin Thomas"]
-} #
+}
 
-COURSE_PARS = [4,5,4,3,4,3,4,5,4,4,4,3,5,4,5,3,4,4] #
+COURSE_PARS = [4,5,4,3,4,3,4,5,4,4,4,3,5,4,5,3,4,4]
 
 # --- 2. AUTHENTICATION ---
 def get_worksheet():
@@ -32,7 +34,6 @@ def get_worksheet():
 
 # --- 3. HELPER FUNCTIONS ---
 def get_thru_int(thru_val):
-    """Converts tournament status to numeric hole integer."""
     if thru_val == "F": return 18
     if thru_val == "Pre" or not str(thru_val).isdigit(): return 0
     return int(thru_val)
@@ -55,18 +56,18 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # 1. Add final scores for Round 1 and Round 2
-        total_to_par += p_obj['round1']['fantasy']
-        total_to_par += p_obj['round2']['fantasy']
+        # 1. Add final to-par scores from all PREVIOUS rounds
+        for r in range(1, round_num):
+            total_to_par += p_obj[f"round{r}"]['fantasy']
             
-        # 2. Add penalties for CUT players (+8 per weekend round)
+        # 2. Add penalties for players who missed the CUT (+8 per round)
         is_cut = p_obj.get('pos') == 'CUT'
         if is_cut:
-            if round_num >= 3: total_to_par += 8 # Saturday
-            if round_num == 4: total_to_par += 8 # Sunday
+            if round_num >= 3: total_to_par += 8 # Saturday Penalty
+            if round_num == 4: total_to_par += 8 # Sunday Penalty
         
-        # 3. Add live weekend progress for players who made the cut
-        if not is_cut and round_num >= 3:
+        # 3. Add current round progress for ACTIVE players
+        if not is_cut and round_num >= 1:
             r_scores = p_obj[f"round{round_num}"]['scores']
             played_indices = [i for i, s in enumerate(r_scores) if s is not None]
             relevant_indices = played_indices[:team_progress_hole]
@@ -83,13 +84,15 @@ def main():
     if not data: return
     
     all_players = data['data']['player']
-    # Detect the highest active round for correct data mapping
-    if all_players[0]['round4']['roundStatus'] != 'Pre': current_round = 4
-    elif all_players[0]['round3']['roundStatus'] != 'Pre': current_round = 3
-    elif all_players[0]['round2']['roundStatus'] != 'Pre': current_round = 2
-    else: current_round = 1
     
-    print(f"Detected Active Round: {current_round}")
+    # --- TIME LOGIC: Sync with masters.py ---
+    now_est = datetime.datetime.now(pytz.utc).astimezone(pytz.timezone("US/Eastern"))
+    est_today = now_est.strftime("%A").lower()
+    day_map = {"thursday": 1, "friday": 2, "saturday": 3, "sunday": 4}
+    current_round = day_map.get(est_today, 1)
+    
+    print(f"Detected Round: {current_round}")
+    
     existing_rows = ws.get_all_values()[1:]
     seen = {f"{r[3]}-{r[0]}-{r[1]}" for r in existing_rows}
     new_data_points = []
@@ -117,7 +120,7 @@ def main():
         ws.append_rows(new_data_points)
         print(f"Successfully appended {len(new_data_points)} new rows.")
     else:
-        print("No new hole completions detected.")
+        print("Waiting for all active team members to complete a new hole.")
 
 if __name__ == "__main__":
     main()
