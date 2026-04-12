@@ -152,7 +152,7 @@ try:
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
             color=alt.Color('Manager:N', title="Manager"),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
-        ).properties(height=500).add_params(zoom_y_only)
+        ).properties(height=500).add_params(zoom_interactive)
 
         # vert lines for separators for round - add labels later
         markers = pd.DataFrame({
@@ -165,7 +165,7 @@ try:
 
         st.altair_chart(trend_chart + rules + labels, use_container_width=True)
     else:
-        st.info("You messed up you - check connection - probably missing data")
+        st.info("You fucked up - check connection - probably missing data")
 
 
     # End of day tracking
