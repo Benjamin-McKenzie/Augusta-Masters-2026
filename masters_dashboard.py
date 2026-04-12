@@ -158,7 +158,7 @@ try:
                 legend=alt.Legend(
                     orient='bottom', # Moves legend below the chart
                     title="Manager",
-                    columns=4        # Distributes names across 4 columns to save vertical space
+                    columns=8        # Distributes names across 4 columns to save vertical space
                 )
             ),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
