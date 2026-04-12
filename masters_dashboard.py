@@ -9,6 +9,17 @@ from streamlit_autorefresh import st_autorefresh
 
 # 1 -  Page Config
 st.set_page_config(page_title="2026 Augusta Masters Draft", page_icon="⛳", layout="wide")
+# mobile fix - prevents zooming on page - allows graph zooming
+st.markdown(
+    """
+    <style>
+    .stVegaLite {
+        touch-action: pan-y !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
 
 # Global variables
 SCOPE = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
@@ -141,7 +152,8 @@ try:
         max_y = trend_df["Score"].max() + 2
         
         # Allows zooming/panning on both X and Y
-        zoom_both_axes = alt.selection_interval(bind='scales')
+    
+        zoom_both_axes = alt.selection_interval(bind='scales', clear=True)
     
         # Line chart
         trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
