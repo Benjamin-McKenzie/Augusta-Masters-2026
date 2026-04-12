@@ -2,8 +2,8 @@ import requests
 import json
 import os
 import gspread
-import pytz  # Added for time logic
-import datetime  # Added for time logic
+import pytz
+import datetime
 from google.oauth2.service_account import Credentials
 
 # --- 1. CONFIGURATION ---
@@ -56,18 +56,18 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         p_obj = next((p for p in all_players_json if p['full_name'] == p_name), None)
         if not p_obj: continue
         
-        # 1. Add final to-par scores from all PREVIOUS rounds
-        for r in range(1, round_num):
-            total_to_par += p_obj[f"round{r}"]['fantasy']
+        # 1. Add final to-par scores from Round 1 and Round 2
+        total_to_par += p_obj['round1']['fantasy']
+        total_to_par += p_obj['round2']['fantasy']
             
-        # 2. Add penalties for players who missed the CUT (+8 per round)
-        is_cut = p_obj.get('pos') == 'CUT'
+        # 2. Add penalties for CUT players (+8 per round for Sat/Sun)
+        is_cut = p_obj.get('status') == 'C' or p_obj.get('pos') == 'CUT'
         if is_cut:
-            if round_num >= 3: total_to_par += 8 # Saturday Penalty
-            if round_num == 4: total_to_par += 8 # Sunday Penalty
+            if round_num >= 3: total_to_par += 8 # Saturday
+            if round_num == 4: total_to_par += 8 # Sunday
         
-        # 3. Add current round progress for ACTIVE players
-        if not is_cut and round_num >= 1:
+        # 3. Add live weekend progress for ACTIVE players
+        if not is_cut and round_num >= 3:
             r_scores = p_obj[f"round{round_num}"]['scores']
             played_indices = [i for i, s in enumerate(r_scores) if s is not None]
             relevant_indices = played_indices[:team_progress_hole]
@@ -103,8 +103,10 @@ def main():
             p_obj = next((p for p in all_players if p['full_name'] == p_name), None)
             thru = get_thru_int(p_obj['thru']) if p_obj else 0
             
-            # Weekend Fix: Cut players are treated as 'Finished' (18) so team line moves
-            if current_round >= 3 and p_obj and p_obj.get('pos') == 'CUT':
+            # WEEKEND FIX: Cut players are treated as 'Finished' (18) for progress
+            # so they don't hold the team back at Hole 0
+            is_cut = p_obj and (p_obj.get('status') == 'C' or p_obj.get('pos') == 'CUT')
+            if current_round >= 3 and is_cut:
                 thru = 18
             thru_values.append(thru)
         
@@ -120,7 +122,7 @@ def main():
         ws.append_rows(new_data_points)
         print(f"Successfully appended {len(new_data_points)} new rows.")
     else:
-        print("Waiting for all active team members to complete a new hole.")
+        print("Waiting for team members to complete a new hole.")
 
 if __name__ == "__main__":
     main()
