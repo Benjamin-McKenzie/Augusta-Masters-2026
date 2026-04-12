@@ -59,6 +59,9 @@ def calculate_team_score_at_hole(manager_name, team_progress_hole, round_num, al
         # 1. Add final to-par scores from Round 1 and Round 2
         total_to_par += p_obj['round1']['fantasy']
         total_to_par += p_obj['round2']['fantasy']
+
+        if round_num == 4:
+            total_to_par += p_obj['round3']['fantasy']
             
         # 2. Add penalties for CUT players (+8 per round for Sat/Sun)
         is_cut = p_obj.get('status') == 'C' or p_obj.get('pos') == 'CUT'
