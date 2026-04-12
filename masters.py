@@ -140,9 +140,9 @@ def update_leaderboard():
     for idx, row in enumerate(final_list, start=1):
         sheet.append_row([idx] + row)
 
-    # --- 4. END OF DAY SNAPSHOT ---
+    # EOD Snapshot
     days_to_track = ["thursday", "friday", "saturday"]
-    is_late_enough = (now_est.hour == 21 and now_est.minute >= 30) or (now_est.hour > 21) # 9:30 PM EST
+    is_late_enough = now_est.hour >= 21 # 9pm est
     
     if est_today in days_to_track and is_late_enough:
         try:
