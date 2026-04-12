@@ -142,7 +142,7 @@ try:
         zoom_both_axes = alt.selection_interval(bind='scales')
     
         # Line chart
-        trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
+        trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3, interpolate = 'monotone').encode(
             x=alt.X(
                 'Tournament Hole:Q', 
                 title="Tournament Hole", 
