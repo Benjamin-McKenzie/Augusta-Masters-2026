@@ -139,18 +139,28 @@ try:
         
         min_y = trend_df["Score"].min() - 2
         max_y = trend_df["Score"].max() + 2
+        
+        # Allows zooming/panning on both X and Y
         zoom_both_axes = alt.selection_interval(bind='scales')
     
         # Line chart
-        trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3, interpolate = 'monotone').encode(
+        trend_chart = alt.Chart(trend_df).mark_line(point=True, size=3).encode(
             x=alt.X(
                 'Tournament Hole:Q', 
                 title="Tournament Hole", 
-                scale=alt.Scale(domain=[0, 74], nice=False), 
+                scale=alt.Scale(domain=[0, 74], nice=False), # Starts at 0 to avoid negatives
                 axis=alt.Axis(tickMinStep=1, format='d', grid=True)
             ),
             y=alt.Y('Score:Q', title="Total To Par", scale=alt.Scale(reverse=True, domain=[min_y, max_y], zero=False)),
-            color=alt.Color('Manager:N', title="Manager"),
+            # FIX: Move legend to bottom for better mobile visibility
+            color=alt.Color(
+                'Manager:N', 
+                legend=alt.Legend(
+                    orient='bottom', # Moves legend below the chart
+                    title="Manager",
+                    columns=4        # Distributes names across 4 columns to save vertical space
+                )
+            ),
             tooltip=['Round', 'Hole', 'Manager', 'Score']
         ).properties(height=500).add_params(zoom_both_axes)
 
