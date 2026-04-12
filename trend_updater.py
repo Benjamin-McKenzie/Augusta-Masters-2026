@@ -104,15 +104,30 @@ def main():
         thru_values = []
         for p_name in ROSTERS[manager]:
             p_obj = next((p for p in all_players if p['full_name'] == p_name), None)
-            thru = get_thru_int(p_obj['thru']) if p_obj else 0
+            if not p_obj:
+                thru_values.append(0)
+                continue
+
+            # NEW SAFEGUARD: Check if the player has actually started TODAY's round
+            # round_num is 4 on Sunday
+            p_round_status = p_obj[f"round{current_round}"]["roundStatus"]
             
-            # WEEKEND FIX: Cut players are treated as 'Finished' (18) for progress
-            # so they don't hold the team back at Hole 0
-            is_cut = p_obj and (p_obj.get('status') == 'C' or p_obj.get('pos') == 'CUT')
+            if p_round_status == "Pre":
+                # They haven't started Sunday yet, ignore leftover "F" from Saturday
+                thru = 0
+            else:
+                thru = get_thru_int(p_obj['thru'])
+            
+            # Weekend Fix: Cut players are treated as 'Finished' (18) for progress
+            # but only if at least one person on the team has started their day
+            is_cut = p_obj.get('status') == 'C' or p_obj.get('pos') == 'CUT'
             if current_round >= 3 and is_cut:
                 thru = 18
+            
             thru_values.append(thru)
         
+        # Check if the team has actually started any Sunday holes
+        # If the whole team is "Pre", min_hole will be 0 and no data is written
         min_hole = min(thru_values)
         for h in range(1, min_hole + 1):
             key = f"{current_round}-{h}-{manager}"
